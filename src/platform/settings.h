@@ -13,4 +13,5 @@ std::wstring dateText(const SYSTEMTIME &time, bool vietnamese);
 std::wstring clockText(const SYSTEMTIME &time, bool seconds, bool hour12);
 int64_t unixSeconds();
 void restoreVisiblePosition(Widget &widget);
+void placeNewWidget(Widget &widget, const RECT &workArea, const std::vector<Widget> &existing);
 } // namespace tiko

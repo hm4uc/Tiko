@@ -24,6 +24,7 @@ class Application {
     void removeWidget(int id);
     void updateWidget(int id);
     void showManager();
+    void viewDesktop();
     void recover();
     void save(bool report = false);
     void rebuild();

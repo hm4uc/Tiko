@@ -1,40 +1,40 @@
-﻿{
+{
     "Platform":  "Windows 11 Home x64 10.0.26300",
     "Cpu":  "AMD Ryzen 7 5800H",
     "Measurements":  [
                          {
-                             "Timestamp":  "2026-12-13T18:15:33.2057408+07:00",
+                             "Timestamp":  "2026-12-13T19:13:50.1742730+07:00",
                              "LogicalProcessors":  16,
-                             "ExecutableBytes":  507904,
-                             "ExecutableSha256":  "6877fe2bedfa19be8f506ab763340699cdf2704098e8e8a51ab65e18965027a1",
+                             "ExecutableBytes":  577024,
+                             "ExecutableSha256":  "431366f1baa24be98107cbd70ca4629a28967e27ece28c86f1c6fb34c1d42ed6",
                              "Widgets":  1,
                              "ShowSeconds":  false,
-                             "ElapsedSeconds":  60.876,
+                             "ElapsedSeconds":  60.799,
                              "CpuSeconds":  0,
                              "CpuPercentOneCore":  0,
                              "CpuPercentMachine":  0,
-                             "AverageWorkingSetMiB":  25.166,
-                             "PeakWorkingSetMiB":  25.188,
-                             "AveragePrivateMiB":  8.77,
-                             "HandlesStart":  217,
-                             "HandlesEnd":  216
+                             "AverageWorkingSetMiB":  23.897,
+                             "PeakWorkingSetMiB":  23.93,
+                             "AveragePrivateMiB":  8.735,
+                             "HandlesStart":  209,
+                             "HandlesEnd":  209
                          },
                          {
-                             "Timestamp":  "2026-12-13T18:16:06.0073412+07:00",
+                             "Timestamp":  "2026-12-13T19:14:22.8911077+07:00",
                              "LogicalProcessors":  16,
-                             "ExecutableBytes":  507904,
-                             "ExecutableSha256":  "6877fe2bedfa19be8f506ab763340699cdf2704098e8e8a51ab65e18965027a1",
+                             "ExecutableBytes":  577024,
+                             "ExecutableSha256":  "431366f1baa24be98107cbd70ca4629a28967e27ece28c86f1c6fb34c1d42ed6",
                              "Widgets":  6,
                              "ShowSeconds":  true,
-                             "ElapsedSeconds":  30.405,
-                             "CpuSeconds":  0.34375,
-                             "CpuPercentOneCore":  1.1306,
-                             "CpuPercentMachine":  0.0707,
-                             "AverageWorkingSetMiB":  34.141,
-                             "PeakWorkingSetMiB":  34.902,
-                             "AveragePrivateMiB":  16.592,
-                             "HandlesStart":  222,
-                             "HandlesEnd":  225
+                             "ElapsedSeconds":  30.371,
+                             "CpuSeconds":  0.328125,
+                             "CpuPercentOneCore":  1.0804,
+                             "CpuPercentMachine":  0.0675,
+                             "AverageWorkingSetMiB":  32.553,
+                             "PeakWorkingSetMiB":  33.395,
+                             "AveragePrivateMiB":  16.699,
+                             "HandlesStart":  216,
+                             "HandlesEnd":  214
                          }
                      ]
 }

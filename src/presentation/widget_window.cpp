@@ -54,7 +54,8 @@ void WidgetWindow::create() {
     cls.style = CS_DBLCLKS;
     RegisterClassExW(&cls);
     hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Tiko.Widget", L"Tiko clock",
-                           WS_POPUP, w->x, w->y, w->width, w->height, nullptr, nullptr, app_.instance, this);
+                           WS_POPUP, w->x, w->y, w->width, w->height, w->topmost ? nullptr : desktopHost(),
+                           nullptr, app_.instance, this);
     apply();
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
     schedule();
@@ -65,37 +66,21 @@ void WidgetWindow::apply() {
     if (!w || !IsWindow(hwnd))
         return;
     applying_ = true;
-    auto parent = GetParent(hwnd);
-    RECT bounds;
-    GetWindowRect(hwnd, &bounds);
     HWND host = w->topmost ? nullptr : desktopHost();
-    if (parent != host) {
-        if (host) {
-            SetParent(hwnd, host);
-            SetWindowLongPtrW(hwnd, GWL_STYLE,
-                              (GetWindowLongPtrW(hwnd, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_POPUP)) |
-                                  WS_CHILD);
-            POINT p{bounds.left, bounds.top};
-            ScreenToClient(host, &p);
-            SetWindowPos(hwnd, HWND_TOP, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        } else {
-            SetParent(hwnd, nullptr);
-            SetWindowLongPtrW(hwnd, GWL_STYLE,
-                              (GetWindowLongPtrW(hwnd, GWL_STYLE) & ~static_cast<LONG_PTR>(WS_CHILD)) |
-                                  WS_POPUP);
-            SetWindowPos(hwnd, w->topmost ? HWND_TOPMOST : HWND_NOTOPMOST, bounds.left, bounds.top, 0, 0,
-                         SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        }
-    }
+    // Keep a top-level layered surface. Reparenting it into Explorer as a child
+    // can succeed while DWM never composites its bitmap on recent Windows 11.
+    // A popup owned by the desktop stays in desktop order without a cross-
+    // process SetParent call (which can also reset DPI awareness).
+    if (GetWindow(hwnd, GW_OWNER) != host)
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(host));
     auto ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
     if (w->clickThrough)
         ex |= WS_EX_TRANSPARENT;
     else
         ex &= ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT);
     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
-    if (!host)
-        SetWindowPos(hwnd, w->topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetWindowPos(hwnd, w->topmost ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     applying_ = false;
     schedule();
     render();
@@ -156,7 +141,11 @@ void WidgetWindow::render() {
     POINT src{0, 0};
     SIZE size{width, height};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, static_cast<BYTE>(w->opacity), AC_SRC_ALPHA};
-    UpdateLayeredWindow(hwnd, nullptr, nullptr, &size, dc_, &src, 0, &blend, ULW_ALPHA);
+    const BOOL presented =
+        UpdateLayeredWindow(hwnd, nullptr, nullptr, &size, dc_, &src, 0, &blend, ULW_ALPHA);
+    const DWORD presentationError = presented ? ERROR_SUCCESS : GetLastError();
+    SetPropW(hwnd, L"Tiko.PresentationStatus",
+             reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(presentationError) + 1));
 }
 void WidgetWindow::schedule() {
     KillTimer(hwnd, 1);
@@ -309,8 +298,6 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         if (w) {
             restoreVisiblePosition(*w);
             POINT p{w->x, w->y};
-            if (GetParent(hwnd))
-                ScreenToClient(GetParent(hwnd), &p);
             SetWindowPos(hwnd, nullptr, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
         break;
@@ -374,8 +361,6 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
             break;
         auto *r = reinterpret_cast<RECT *>(lp);
         POINT p{r->left, r->top};
-        if (GetParent(hwnd))
-            ScreenToClient(GetParent(hwnd), &p);
         SetWindowPos(hwnd, nullptr, p.x, p.y, r->right - r->left, r->bottom - r->top,
                      SWP_NOZORDER | SWP_NOACTIVATE);
         return 0;

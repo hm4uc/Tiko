@@ -5,6 +5,7 @@
 #include "presentation/widget_window.h"
 #include <mmsystem.h>
 #include <shellapi.h>
+#include <shldisp.h>
 
 namespace tiko {
 Application::Application() = default;
@@ -106,11 +107,9 @@ void Application::addWidget(const std::wstring &theme, Mode mode) {
     MONITORINFO monitor{sizeof(monitor)};
     GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY), &monitor);
     float dpi = (manager->hwnd ? windowDpi(manager->hwnd) : systemDpi()) / 96.f;
-    int offset = static_cast<int>(settings.widgets.size() % 8) * 28;
-    w.x = monitor.rcWork.left + 45 + offset;
-    w.y = monitor.rcWork.top + 70 + offset;
     w.width = static_cast<int>(360 * dpi);
     w.height = static_cast<int>(220 * dpi);
+    placeNewWidget(w, monitor.rcWork, settings.widgets);
     settings.widgets.push_back(w);
     auto window = std::make_unique<WidgetWindow>(*this, w.id);
     window->create();
@@ -142,6 +141,22 @@ void Application::showManager() {
     if (!manager->hwnd)
         manager->create();
     manager->show();
+}
+void Application::viewDesktop() {
+    IShellDispatch *shell = nullptr;
+    HRESULT result = CoCreateInstance(CLSID_Shell, nullptr, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER,
+                                      IID_IShellDispatch, reinterpret_cast<void **>(&shell));
+    if (SUCCEEDED(result)) {
+        result = shell->MinimizeAll();
+        shell->Release();
+    }
+    if (SUCCEEDED(result)) {
+        if (manager && manager->hwnd)
+            ShowWindow(manager->hwnd, SW_HIDE);
+    } else {
+        notify(L"Tiko",
+               tr(L"Nhấn Win+D để xem đồng hồ trên desktop.", L"Press Win+D to see your desktop clocks."));
+    }
 }
 void Application::recover() {
     for (auto &w : settings.widgets) {

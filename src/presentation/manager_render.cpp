@@ -19,9 +19,9 @@ void ManagerWindow::render() {
                 &target_)))
             return;
     }
-    const float width = client.right / dpi_, height = client.bottom / dpi_,
-                sidebar = width < 1000 ? 76.f : 194.f;
-    const float left = sidebar + 30, content = width - left - 30;
+    const float width = client.right / dpi_, height = client.bottom / dpi_;
+    const StudioLayout layout(width, height);
+    const float sidebar = layout.sidebar, left = layout.left, content = layout.content;
     bool dark = app_.settings.dark;
     uint32_t bg = dark ? 0x141916 : 0xF4F6F0, fg = dark ? 0xEEF1E9 : 0x253024,
              muted = dark ? 0x8E9C8E : 0x6D7C6B, panel = dark ? 0x1E2520 : 0xFFFFFF,
@@ -84,20 +84,22 @@ void ManagerWindow::render() {
                                L"Pomodoro, countdowns and a stopwatch, in one quiet place.",
                                L"Alarms follow Windows local time. Keep Tiko running to ring.",
                                L"Small preferences, a better everyday. No account. No telemetry."};
-    c.text(tr(L"KHÔNG GIAN CỦA BẠN", L"YOUR DESKTOP, REIMAGINED"), {left, 25, content, 22}, 9, muted, true);
-    c.text(tr(viTitles[page], enTitles[page]), {left, 52, content, 52}, width < 900 ? 25.f : 31.f, fg, true);
-    c.text(tr(viSubs[page], enSubs[page]), {left, 108, content, 26}, 12, muted);
-    float bottom = height - 30, total = height;
+    if (!layout.shortWindow)
+        c.text(tr(L"KHÔNG GIAN CỦA BẠN", L"YOUR DESKTOP, REIMAGINED"), {left, 25, content, 22}, 9, muted,
+               true);
+    c.text(tr(viTitles[page], enTitles[page]),
+           {left, layout.titleTop, content, layout.shortWindow ? 38.f : 52.f}, layout.titleSize, fg, true);
+    if (!layout.shortWindow)
+        c.text(tr(viSubs[page], enSubs[page]), {left, 108, content, 26}, 12, muted);
+    float bottom = layout.viewportBottom(page), total = height;
     if (page == 0) {
-        float available = content;
-        bool inspector = width >= 1150;
-        if (inspector)
-            available -= 284;
+        float available = layout.galleryWidth;
+        bool inspector = layout.inspector;
         const wchar_t *catsVI[] = {L"Tất cả", L"Digital", L"Analog", L"Cá tính"};
         const wchar_t *catsEN[] = {L"All faces", L"Digital", L"Analog", L"Expressive"};
         float cx = left;
         for (int i = 0; i < 4; ++i) {
-            Rect r{cx, 155, 91, 32};
+            Rect r{cx, layout.filtersTop, 91, 32};
             button(c, r, tr(catsVI[i], catsEN[i]), 2, i, category_ == i);
             cx += 99;
         }
@@ -123,14 +125,16 @@ void ManagerWindow::render() {
                 visible.push_back(static_cast<int>(i));
         }
         const float gap = 16;
-        int cols = std::max(1, static_cast<int>((available + gap) / 245));
-        float cw = (available - gap * (cols - 1)) / cols, ch = cw * 220 / 360 + 61;
-        total = 251 + std::ceil(static_cast<float>(visible.size()) / cols) * (ch + gap);
+        int cols = layout.columns;
+        float cw = layout.cardWidth, ch = layout.cardHeight;
+        total = layout.gridTop + std::ceil(static_cast<float>(visible.size()) / cols) * (ch + gap) + height -
+                bottom;
         c.text(std::to_wstring(visible.size()) +
                    tr(L" mẫu · chọn để xem trước", L" faces · select to preview"),
-               {left, 201, available, 26}, 10, muted);
-        target_->PushAxisAlignedClip(D2D1::RectF(left - 3, 238, left + available + 3, bottom),
-                                     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+               {left, layout.countTop, available, 26}, 10, muted);
+        target_->PushAxisAlignedClip(
+            D2D1::RectF(left - 3, layout.viewportTop(page), left + available + 3, bottom),
+            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
         SYSTEMTIME sample{};
         sample.wYear = 2026;
         sample.wMonth = 12;
@@ -141,14 +145,15 @@ void ManagerWindow::render() {
         sample.wSecond = 28;
         for (size_t index = 0; index < visible.size(); ++index) {
             int i = visible[index];
-            float x = left + (index % cols) * (cw + gap), y = 241 + (index / cols) * (ch + gap) - scroll_;
-            if (y + ch < 238 || y > bottom)
+            float x = left + (index % cols) * (cw + gap),
+                  y = layout.gridTop + (index / cols) * (ch + gap) - scroll_;
+            if (y + ch < layout.viewportTop(page) || y > bottom)
                 continue;
             c.fill({x, y, cw, ch}, panel, 12);
             Widget preview;
             preview.theme = themes()[i].id;
             preview.seconds = (themes()[i].face == Face::Nixie);
-            c.face({x + 5, y + 5, cw - 10, cw * 220 / 360 - 7}, themes()[i], preview, sample,
+            c.face({x + 5, y + 5, cw - 10, layout.thumbnailHeight - 7}, themes()[i], preview, sample,
                    app_.settings.vietnamese, true);
             c.text(themes()[i].name, {x + 15, y + ch - 46, cw - 64, 27}, 13, fg, true);
             c.text(themes()[i].light ? tr(L"Sáng", L"Light") : tr(L"Tối", L"Dark"),
@@ -158,7 +163,8 @@ void ManagerWindow::render() {
                    i == selectedTheme ? 0x213218 : muted, true, DWRITE_TEXT_ALIGNMENT_CENTER);
             if (i == selectedTheme)
                 c.stroke({x, y, cw, ch}, dark ? 0xB6F36A : 0x809C61, 12, 1.5f);
-            Rect hit{x, std::max(238.f, y), cw, std::max(0.f, std::min(y + ch, bottom) - std::max(238.f, y))};
+            Rect hit{x, std::max(layout.viewportTop(page), y), cw,
+                     std::max(0.f, std::min(y + ch, bottom) - std::max(layout.viewportTop(page), y))};
             if (keyboard_ == static_cast<int>(hits_.size()) && GetFocus() == hwnd)
                 c.stroke({x - 2, y - 2, cw + 4, ch + 4}, 0xB6F36A, 13, 2);
             hits_.push_back({hit, 3, i, themes()[i].name});
@@ -166,7 +172,7 @@ void ManagerWindow::render() {
         target_->PopAxisAlignedClip();
         if (visible.empty())
             c.text(tr(L"Không tìm thấy mẫu. Thử từ khóa khác nhé.", L"No faces found. Try another search."),
-                   {left, 280, available, 60}, 15, muted);
+                   {left, layout.gridTop + 40, available, 60}, 15, muted);
         if (inspector) {
             float x = left + available + 24, iw = 260;
             c.fill({x, 155, iw, 478}, panel, 14);
@@ -184,19 +190,12 @@ void ManagerWindow::render() {
                    {x + 20, 482, iw - 40, 22}, 10, muted);
             button(c, {x + 18, 540, iw - 36, 43}, tr(L"+  Đặt lên desktop", L"+  Add to desktop"), 4, 0,
                    true);
-            c.text(tr(L"Có thể thêm nhiều widget", L"Add as many as you need"), {x + 18, 592, iw - 36, 24},
-                   10, muted, false, DWRITE_TEXT_ALIGNMENT_CENTER);
-        } else {
-            c.fill({left, height - 75, content, 49}, bg);
-            button(c, {left, height - 68, content, 38},
-                   L"+  " + std::wstring(themes()[selectedTheme].name) +
-                       tr(L" — Đặt lên desktop", L" — Add to desktop"),
-                   4, 0, true);
+            button(c, {x + 18, 592, iw - 36, 30}, tr(L"Xem trên desktop", L"View desktop"), 25);
         }
     } else {
-        target_->PushAxisAlignedClip(D2D1::RectF(left - 3, 153, width - 15, bottom),
+        target_->PushAxisAlignedClip(D2D1::RectF(left - 3, layout.viewportTop(page), width - 15, bottom),
                                      D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-        float y = 165.f - scroll_;
+        float y = layout.pageTop - scroll_;
         if (page == 1 || page == 2) {
             auto *w = selected();
             if (!w) {
@@ -206,41 +205,40 @@ void ManagerWindow::render() {
                 button(c, {left + 24, y + 133, 235, 44}, tr(L"Khám phá mẫu đồng hồ", L"Find your first face"),
                        1, 0, true);
             } else {
-                float previewWidth = std::clamp(content * .43f, 230.f, 380.f),
-                      right = left + previewWidth + 25, rw = content - previewWidth - 25;
-                c.fill({left, y + 78, previewWidth, 350}, panel, 14);
-                c.face({left + 12, y + 94, previewWidth - 24, 224}, themeById(w->theme), *w, widgetTime(*w),
-                       app_.settings.vietnamese, true);
+                const auto editor = layout.editor(page, static_cast<float>(scroll_));
+                float previewWidth = editor.previewWidth, right = editor.formX, rw = editor.formWidth;
+                c.fill({left, editor.previewY, previewWidth, editor.previewHeight}, panel, 14);
+                c.face({left + 12, editor.previewY + 16, previewWidth - 24, editor.faceHeight},
+                       themeById(w->theme), *w, widgetTime(*w), app_.settings.vietnamese, true);
                 c.text(w->label.empty() ? themeById(w->theme).name : w->label,
-                       {left + 20, y + 323, previewWidth - 40, 35}, 20, fg, true);
+                       {left + 20, editor.previewY + editor.faceHeight + 21, previewWidth - 40, 35}, 20, fg,
+                       true);
                 c.text(w->zone.empty() ? tr(L"Giờ hệ thống Windows", L"Windows local time") : w->zone,
-                       {left + 20, y + 366, previewWidth - 40, 24}, 10, muted);
+                       {left + 20, editor.previewY + editor.faceHeight + 64, previewWidth - 40, 24}, 10,
+                       muted);
                 if (page == 1) {
-                    button(c, {left, y + 446, previewWidth, 37}, tr(L"Nhân bản widget", L"Duplicate widget"),
-                           8, w->id);
-                    button(c, {left, y + 495, previewWidth, 37},
+                    button(c, {left, editor.duplicateY, previewWidth, 37},
+                           tr(L"Nhân bản widget", L"Duplicate widget"), 8, w->id);
+                    button(c, {left, editor.recoverY, previewWidth, 37},
                            tr(L"Khôi phục / Mở khóa tất cả", L"Recover / Unlock all widgets"), 9);
-                    button(c, {left, y + 544, previewWidth, 37}, tr(L"Xóa widget này", L"Remove this widget"),
-                           10, w->id);
-                    button(c, {right, y + 583, rw, 42}, tr(L"Lưu thay đổi", L"Save changes"), 5, w->id, true);
-                    total = 165 + 660;
+                    button(c, {left, editor.removeY, previewWidth, 37},
+                           tr(L"Xóa widget này", L"Remove this widget"), 10, w->id);
+                    total = editor.extent + height - bottom;
                 } else {
-                    button(c, {left, y + 446, previewWidth * .59f, 43},
+                    button(c, {left, editor.startY, previewWidth * .59f, 43},
                            w->timer.running ? tr(L"Tạm dừng", L"Pause") : tr(L"Bắt đầu", L"Start"), 11, w->id,
                            true);
-                    button(c, {left + previewWidth * .62f, y + 446, previewWidth * .38f, 43},
+                    button(c, {left + previewWidth * .62f, editor.startY, previewWidth * .38f, 43},
                            tr(L"Đặt lại", L"Reset"), 12, w->id);
                     if (w->mode == Mode::Stopwatch)
-                        button(c, {left, y + 502, previewWidth, 36}, tr(L"Ghi vòng", L"Record lap"), 13,
+                        button(c, {left, editor.skipY, previewWidth, 36}, tr(L"Ghi vòng", L"Record lap"), 13,
                                w->id);
                     if (w->mode == Mode::Pomodoro)
-                        button(c, {left, y + 502, previewWidth, 36}, tr(L"Chuyển phiên", L"Skip phase"), 14,
-                               w->id);
-                    button(c, {right, y + 378, rw, 42}, tr(L"Áp dụng thời lượng", L"Apply durations"), 5,
-                           w->id, true);
-                    c.text(tr(L"Lịch sử vòng bấm giờ", L"Stopwatch laps"), {right, y + 449, rw, 30}, 13, fg,
-                           true);
-                    float ly = y + 491;
+                        button(c, {left, editor.skipY, previewWidth, 36}, tr(L"Chuyển phiên", L"Skip phase"),
+                               14, w->id);
+                    c.text(tr(L"Lịch sử vòng bấm giờ", L"Stopwatch laps"),
+                           {right, editor.formBase + 449, rw, 30}, 13, fg, true);
+                    float ly = editor.formBase + 491;
                     for (int i = static_cast<int>(w->timer.laps.size()) - 1;
                          i >= 0 && i >= static_cast<int>(w->timer.laps.size()) - 8; --i) {
                         c.text(L"#" + std::to_wstring(i + 1) + L"    " + formatDuration(w->timer.laps[i]),
@@ -250,7 +248,7 @@ void ManagerWindow::render() {
                     }
                     if (w->timer.laps.empty())
                         c.text(tr(L"Chưa có vòng nào.", L"No laps yet."), {right, ly, rw, 26}, 11, muted);
-                    total = 165 + 740;
+                    total = editor.extent + height - bottom;
                 }
             }
         } else if (page == 3) {
@@ -302,9 +300,32 @@ void ManagerWindow::render() {
                    {left + 22, y + 518, content - 44, 27}, 12, muted);
             button(c, {left + 22, y + 562, 181, 32}, tr(L"Mở thư mục cấu hình", L"Open settings folder"), 22);
             button(c, {left + 218, y + 562, 181, 32}, tr(L"Giấy phép & tác giả", L"Licenses & credits"), 23);
-            total = 165 + 660;
+            total = layout.pageTop + 660;
         }
         target_->PopAxisAlignedClip();
+        for (auto &hit : hits_)
+            if (hit.action != 1 && hit.action != 16) {
+                float top = std::max(layout.viewportTop(page), hit.rect.y),
+                      end = std::min(bottom, hit.rect.y + hit.rect.h);
+                hit.rect.y = top;
+                hit.rect.h = std::max(0.f, end - top);
+            }
+    }
+    if (layout.footerAction(page)) {
+        c.fill({left, height - 86, content, 60}, bg);
+        c.line(left, height - 86, left + content, height - 86, line);
+        if (page == 0) {
+            button(c, {left, height - 70, content - 162, 38},
+                   L"+  " + std::wstring(themes()[selectedTheme].name) +
+                       tr(L" — Thêm vào desktop", L" — Add to desktop"),
+                   4, 0, true);
+            button(c, {left + content - 150, height - 70, 150, 38}, tr(L"Xem desktop", L"View desktop"), 25);
+        } else if (auto *w = selected()) {
+            button(c, {left, height - 70, content, 40},
+                   page == 1 ? tr(L"Lưu thay đổi", L"Save changes")
+                             : tr(L"Áp dụng thời lượng", L"Apply durations"),
+                   5, w->id, true);
+        }
     }
     c.fill({sidebar + 1, height - 26, width - sidebar - 1, 26}, bg);
     c.line(sidebar, height - 26, width, height - 26, line);
@@ -318,14 +339,11 @@ void ManagerWindow::render() {
     info.nPage = static_cast<UINT>(height);
     info.nPos = scroll_;
     SetScrollInfo(hwnd, SB_VERT, &info, TRUE);
-    // Only visible intersections should respond to clicks after page scrolling.
-    if (page != 0)
-        for (auto &h : hits_)
-            if (h.action != 1 && h.action != 16) {
-                float top = std::max(153.f, h.rect.y), end = std::min(bottom, h.rect.y + h.rect.h);
-                h.rect.y = top;
-                h.rect.h = std::max(0.f, end - top);
-            }
+    const int clamped = GetScrollPos(hwnd, SB_VERT);
+    if (clamped != scroll_) {
+        scroll_ = clamped;
+        PostMessageW(hwnd, WM_APP + 8, 0, 0);
+    }
     HRESULT result = target_->EndDraw();
     if (result == D2DERR_RECREATE_TARGET) {
         target_->Release();

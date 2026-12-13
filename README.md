@@ -21,11 +21,11 @@ Các bản build nằm trong `dist/`; file EXE chưa ký số. Tình trạng ki�
 ## Tính năng
 
 - **24 mẫu**, 10 kiểu render: Flip, Analog, Minimal Digital, Word Clock, Nixie, Cyberpunk, Orbit, Terminal, Stack và Day Progress. Đây là 10 kiểu bố cục với 24 phối màu/biến thể, không phải 24 engine riêng.
-- Thư viện có preview, tìm kiếm, bộ lọc, chế độ sáng/tối. Preview tĩnh, không chạy 24 đồng hồ nền trong thư viện.
+- Thư viện có preview, tìm kiếm, bộ lọc, chế độ sáng/tối. Bố cục đổi số cột theo cửa sổ; trình chỉnh sửa chuyển thành một cột khi hẹp, nút Lưu/Áp dụng luôn ở cuối cửa sổ. Nội dung chưa lưu được giữ khi resize/cuộn. Preview tĩnh, không chạy 24 đồng hồ nền trong thư viện.
 - Tối đa **32 widget** đồng thời; múi giờ Windows có chuyển giờ mùa hè; mỗi widget có cấu hình riêng.
 - Màu nhấn, font đã cài trên máy, độ rõ, nền trong suốt, ngày, giây, 12/24 giờ, tên riêng.
 - Kéo để di chuyển, kéo mép để resize; hỗ trợ DPI và nhiều màn hình, khóa vị trí, xuyên chuột, luôn ở trên cùng.
-- Chế độ desktop gắn vào Explorer khi khả dụng; chế độ luôn ở trên cùng tách khỏi desktop. Có lệnh khôi phục khi đổi màn hình hoặc bật xuyên chuột.
+- Đồng hồ hiển thị trên wallpaper hiện tại, không thay đổi wallpaper. Widget mới tìm vị trí trống trên màn hình đang dùng; chế độ luôn ở trên cùng là tùy chọn riêng. Có lệnh khôi phục khi đổi màn hình hoặc bật xuyên chuột.
 - Countdown, stopwatch với lịch sử vòng trong phiên, Pomodoro tùy chỉnh tập trung/nghỉ/nghỉ dài; nghỉ dài mỗi 4 vòng. Không chạy vòng lặp render 60 FPS.
 - Tối đa **32 báo thức** hằng ngày hoặc một lần; âm thanh hệ thống, thông báo khay, nhắc lại sau 5 phút, tùy chọn tắt âm.
 - Khay hệ thống, tự chạy cùng Windows theo lựa chọn; không tự bật startup khi mở app lần đầu.
@@ -33,7 +33,7 @@ Các bản build nằm trong `dist/`; file EXE chưa ký số. Tình trạng ki�
 
 ## Sử dụng
 
-1. Trong **Thư viện / Discover**, chọn mẫu → **Đặt lên desktop / Add to desktop**.
+1. Trong **Thư viện / Discover**, chọn mẫu → **Thêm vào desktop / Add to desktop** → **Xem desktop / View desktop**. Đồng hồ xuất hiện trên wallpaper hiện tại. Các ứng dụng khác có thể che đồng hồ nếu chưa bật “Luôn trên cùng”.
 2. Vào **Widget của tôi / My widgets** để sửa → **Lưu thay đổi / Save changes**. Thay đổi màu/font áp dụng ngay; các tùy chọn khác áp dụng khi lưu.
 3. Kéo thân widget để di chuyển, mép/góc để đổi kích thước. Nhấp phải để mở menu; nhấp đúp đồng hồ để mở tùy chỉnh.
 4. Trong **Tập trung / Focus & timers**, chọn **+ Tập trung**, chọn chế độ, áp dụng thời lượng và bắt đầu. Nhấp đúp widget hẹn giờ để bắt đầu/tạm dừng.
@@ -88,6 +88,11 @@ Có thể đặt `TIKO_TOOLCHAIN` hoặc truyền `-Toolchain` với đường d
 # Đóng Tiko trước khi chạy kiểm tra UI tự động; dùng cấu hình test riêng
 powershell -ExecutionPolicy Bypass -File scripts/verify-ui.ps1 -Screenshots
 powershell -ExecutionPolicy Bypass -File scripts/verify-recovery.ps1
+
+# Test responsive và so sánh điểm ảnh widget trên desktop thật
+# Tạm hiện desktop rồi khôi phục các cửa sổ; ảnh local nằm trong build/
+powershell -ExecutionPolicy Bypass -File scripts/verify-responsive.ps1 -Capture
+powershell -ExecutionPolicy Bypass -File scripts/verify-desktop.ps1 -Capture
 
 # Benchmark chạy nền riêng, không thay đổi cấu hình cá nhân
 powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -Seconds 60

@@ -64,6 +64,8 @@ void ManagerWindow::refresh(bool controls) {
     BOOL dark = app_.settings.dark;
     DwmSetWindowAttribute(hwnd, 20, &dark, sizeof(dark));
     if (controls)
+        KillTimer(hwnd, 3);
+    if (controls)
         layoutControls();
     InvalidateRect(hwnd, nullptr, FALSE);
 }
@@ -175,12 +177,29 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         if (wp != SIZE_MINIMIZED) {
             if (s->target_)
                 s->target_->Resize(D2D1::SizeU(LOWORD(lp), HIWORD(lp)));
+            SetTimer(hwnd, 3, 60, nullptr);
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    case WM_TIMER:
+        if (wp == 3) {
+            KillTimer(hwnd, 3);
             s->refresh();
         }
         return 0;
+    case WM_EXITSIZEMOVE:
+        s->refresh();
+        return 0;
+    case WM_APP + 8:
+        s->refresh(s->page != 0);
+        return 0;
     case WM_GETMINMAXINFO: {
         auto *m = reinterpret_cast<MINMAXINFO *>(lp);
-        m->ptMinTrackSize = {static_cast<LONG>(720 * s->dpi_), static_cast<LONG>(540 * s->dpi_)};
+        MONITORINFO monitor{sizeof(monitor)};
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor);
+        m->ptMinTrackSize = {
+            std::min(static_cast<LONG>(600 * s->dpi_), monitor.rcWork.right - monitor.rcWork.left),
+            std::min(static_cast<LONG>(480 * s->dpi_), monitor.rcWork.bottom - monitor.rcWork.top)};
         return 0;
     }
     case WM_DPICHANGED: {
@@ -257,9 +276,9 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     case WM_MOUSEMOVE: {
         float x = GET_X_LPARAM(lp) / s->dpi_, y = GET_Y_LPARAM(lp) / s->dpi_;
         int hover = -1;
-        for (size_t i = 0; i < s->hits_.size(); ++i)
+        for (int i = static_cast<int>(s->hits_.size()) - 1; i >= 0; --i)
             if (s->hits_[i].rect.contains(x, y)) {
-                hover = static_cast<int>(i);
+                hover = i;
                 break;
             }
         if (hover != s->hover_) {
@@ -279,9 +298,9 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     case WM_LBUTTONUP: {
         float x = GET_X_LPARAM(lp) / s->dpi_, y = GET_Y_LPARAM(lp) / s->dpi_;
         SetFocus(hwnd);
-        for (const auto &h : s->hits_)
-            if (h.rect.contains(x, y)) {
-                int a = h.action, v = h.value;
+        for (auto hit = s->hits_.rbegin(); hit != s->hits_.rend(); ++hit)
+            if (hit->rect.contains(x, y)) {
+                int a = hit->action, v = hit->value;
                 s->action(a, v);
                 break;
             }
@@ -354,6 +373,12 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
         GetScrollInfo(hwnd, SB_VERT, &info);
         int next = s->scroll_;
         switch (LOWORD(wp)) {
+        case SB_TOP:
+            next = 0;
+            break;
+        case SB_BOTTOM:
+            next = info.nMax;
+            break;
         case SB_LINEUP:
             next -= 40;
             break;

@@ -1,5 +1,6 @@
 #pragma once
 #include "drawing.h"
+#include "layout.h"
 #include <vector>
 
 namespace tiko {
@@ -30,6 +31,7 @@ class ManagerWindow {
     HWND search_ = nullptr;
     int category_ = 0, scroll_ = 0, hover_ = -1, keyboard_ = -1;
     float dpi_ = 1;
+    float fontDpi_ = 0;
     bool rebuilding_ = false;
     std::wstring query_, status_;
     int lastEditorPage_ = -1, lastEditorWidget_ = 0;

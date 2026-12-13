@@ -273,6 +273,37 @@ std::wstring dateText(const SYSTEMTIME &t, bool vi) {
         return L"";
     return out;
 }
+void placeNewWidget(Widget &widget, const RECT &area, const std::vector<Widget> &existing) {
+    constexpr int margin = 24, gap = 20;
+    const int availableWidth = std::max(1, static_cast<int>(area.right - area.left) - 2 * margin);
+    const int availableHeight = std::max(1, static_cast<int>(area.bottom - area.top) - 2 * margin);
+    widget.width = std::min(widget.width, availableWidth);
+    widget.height = std::min(widget.height, availableHeight);
+    const int columns = std::max(1, (availableWidth + gap) / (widget.width + gap));
+    const int rows = std::max(1, (availableHeight + gap) / (widget.height + gap));
+    for (int cell = 0; cell < columns * rows; ++cell) {
+        const int x = area.right - margin - widget.width - (cell % columns) * (widget.width + gap);
+        const int y = area.bottom - margin - widget.height - (cell / columns) * (widget.height + gap);
+        bool occupied = false;
+        for (const auto &other : existing) {
+            if (x < other.x + other.width && x + widget.width > other.x && y < other.y + other.height &&
+                y + widget.height > other.y) {
+                occupied = true;
+                break;
+            }
+        }
+        if (!occupied) {
+            widget.x = x;
+            widget.y = y;
+            return;
+        }
+    }
+    // A full display still gets a bounded, offset position; existing widgets
+    // are never moved or resized to make room for the new one.
+    const int offset = static_cast<int>(existing.size()) * 28;
+    widget.x = area.left + margin + offset % std::max(1, availableWidth - widget.width + 1);
+    widget.y = area.top + margin + offset % std::max(1, availableHeight - widget.height + 1);
+}
 void restoreVisiblePosition(Widget &w) {
     PositionContext ctx{&w};
     EnumDisplayMonitors(nullptr, nullptr, checkMonitor, reinterpret_cast<LPARAM>(&ctx));

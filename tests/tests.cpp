@@ -1,5 +1,6 @@
 #include "../src/domain/model.h"
 #include "../src/platform/settings.h"
+#include "../src/presentation/layout.h"
 #include "../third_party/desktop-clock/window_pos.h"
 #include "../third_party/desktop-clock/world_clock.h"
 #include "../third_party/desktop-clock/world_format.h"
@@ -185,12 +186,71 @@ void persistenceTests() {
     require(!saveSettings(L"Z:\\tiko-missing-path\\settings.ini", source, error) && !error.empty(),
             "save failure is reported");
 }
+void placementTests() {
+    const RECT leftMonitor{-1920, 0, 0, 1080};
+    std::vector<Widget> widgets;
+    Widget otherMonitor;
+    otherMonitor.x = 100;
+    otherMonitor.y = 100;
+    widgets.push_back(otherMonitor);
+    for (int i = 0; i < 10; ++i) {
+        Widget next;
+        next.width = 450;
+        next.height = 275;
+        placeNewWidget(next, leftMonitor, widgets);
+        require(next.x >= leftMonitor.left && next.x + next.width <= leftMonitor.right &&
+                    next.y >= leftMonitor.top && next.y + next.height <= leftMonitor.bottom,
+                "new widget fits the target monitor with a negative origin");
+        for (const auto &other : widgets)
+            require(next.x + next.width <= other.x || other.x + other.width <= next.x ||
+                        next.y + next.height <= other.y || other.y + other.height <= next.y,
+                    "new widgets occupy free positions before overlapping");
+        widgets.push_back(next);
+    }
+    Widget oversized;
+    oversized.width = 2000;
+    oversized.height = 2000;
+    const RECT small{100, 100, 900, 700};
+    placeNewWidget(oversized, small, {});
+    require(oversized.x >= small.left && oversized.y >= small.top &&
+                oversized.x + oversized.width <= small.right &&
+                oversized.y + oversized.height <= small.bottom,
+            "initial widget size fits smaller work areas");
+}
+void layoutTests() {
+    for (float width : {600.f, 720.f, 900.f, 1024.f, 1280.f, 1600.f})
+        for (float height : {440.f, 540.f, 640.f, 820.f, 1000.f}) {
+            StudioLayout layout(width, height);
+            require(layout.content > 0 && layout.left > layout.sidebar, "content leaves a navigation gutter");
+            require(layout.searchX >= layout.left &&
+                        layout.searchX + layout.searchWidth <= width - layout.margin + .01f,
+                    "search stays inside viewport");
+            require(layout.columns >= 1 && layout.cardWidth > 0, "gallery always has usable columns");
+            require(layout.gridTop < layout.viewportBottom(0),
+                    "gallery keeps a visible viewport above footer");
+            for (int page : {1, 2}) {
+                auto editor = layout.editor(page, 0);
+                require(editor.formWidth >= 280, "editor preserves usable form width");
+                require(editor.formX + editor.formWidth <= width - layout.margin + .01f,
+                        "editor does not overflow right edge");
+                require(!editor.stacked || editor.formBase + 75 >= editor.previewY + editor.previewHeight,
+                        "stacked form follows preview");
+                require(editor.stacked || editor.previewX + editor.previewWidth < editor.formX,
+                        "wide panels do not overlap");
+                auto scrolled = layout.editor(page, 100);
+                require(scrolled.formBase == editor.formBase - 100,
+                        "form and preview use the same scroll translation");
+            }
+        }
+}
 int wmain() {
     timerTests();
     catalogTests();
     alarmTests();
     upstreamTests();
     persistenceTests();
+    layoutTests();
+    placementTests();
     std::cout
         << "PASS: " << assertions
         << " assertions (timers, catalog, word phrases, alarms, upstream adapters, Unicode persistence)\n";

@@ -26,6 +26,7 @@ flowchart LR
 | `src/presentation/drawing.*` | Vector renderer dùng chung cho preview và widget, cache định dạng chữ, hệ tọa độ thiết kế cố định |
 | `src/presentation/widget_window.*` | Layered window alpha theo pixel, sự kiện chuột/DPI, lịch vẽ lại, adapter desktop Explorer |
 | `src/presentation/manager_*` | Bố cục studio responsive, form native, điều hướng và chỉnh sửa |
+| `src/presentation/layout.h` | Geometry dùng chung cho renderer, form và vùng bấm; breakpoint, một/hai cột và footer cố định |
 | `third_party/desktop-clock` | Các module upstream được cố định revision, đầy đủ giấy phép và nhật ký sửa |
 
 Domain nhận timestamp số nguyên từ caller; không tự lấy giờ hoặc tạo HWND. Các test đi qua cùng interface `Timer`/`alarmDue` mà app sử dụng. `Application` là nơi kết hợp OS adapter với domain. Renderer nhận snapshot/widget model thay vì tự quản lý timer, lưu file hoặc đăng ký tray.
@@ -56,7 +57,11 @@ Timer trong phiên dùng `GetTickCount64` để không bị người dùng chỉ
 
 DPI awareness được khai báo trong manifest, có fallback `true/pm` cho Windows cũ. Helper DPI mới được resolve qua `GetProcAddress`, tránh import cứng làm app không nạp được trên Windows 10 đời đầu. Microsoft ghi `GetDpiForWindow` cần [Windows 10 1607 trở lên](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdpiforwindow); trên bản cũ adapter dùng effective monitor DPI của [GetDpiForMonitor](https://learn.microsoft.com/en-us/windows/win32/api/shellscalingapi/nf-shellscalingapi-getdpiformonitor). Nhánh fallback đã chuẩn bị nhưng cần máy Windows cũ để xác minh thực tế.
 
-Widget thường được gắn làm child của cửa sổ Explorer chứa `SHELLDLL_DefView`, nếu tìm thấy, để thuộc desktop thay vì một cửa sổ ứng dụng bình thường. Always on top tách widget khỏi Explorer. Thay đổi parent giữ tọa độ màn hình và style visibility. Explorer restart được nhận qua `TaskbarCreated`; sau đó tạo lại tray/widget từ model.
+Widget luôn giữ `WS_POPUP` và `WS_EX_LAYERED`. Khi tìm được desktop host chứa `SHELLDLL_DefView`, popup dùng host làm **owner**, không gọi `SetParent` để biến thành child của Explorer. Z-order mặc định ở lớp desktop; Always on top gỡ owner và đặt `HWND_TOPMOST`. Tọa độ luôn là pixel màn hình, kể cả màn hình có gốc âm. Explorer restart được nhận qua `TaskbarCreated`; sau đó tạo lại tray/widget từ model.
+
+Bản đầu dùng child window trong Progman: trên máy Windows 11 thử nghiệm, `IsWindowVisible` và `UpdateLayeredWindow` đều thành công nhưng không có pixel widget trên màn hình. Popup độc lập có owner desktop khắc phục đường compositing này và tránh reset DPI do `SetParent` khác tiến trình. Vì vậy kiểm thử phải so sánh điểm ảnh desktop thật, không chỉ assert HWND tồn tại.
+
+Studio dùng `StudioLayout` cho vị trí preview, control và viewport. Vùng bấm được xét từ lớp vẽ cuối cùng trở về trước, để card bên dưới không nhận nhầm click của footer. Native class name được so sánh không phân biệt hoa/thường khi giữ bản nháp; Windows trả `Edit`, `Button`, `ComboBox` dù lúc tạo dùng tên viết hoa. Resize gộp cập nhật form sau 60 ms, giữ text/checkbox/combo và caret thay vì reset theo model đã lưu.
 
 Cấu trúc cửa sổ Explorer là chi tiết triển khai Windows, có thể thay đổi giữa các phiên bản/shell thay thế. Nếu không tìm được host, Tiko dùng floating tool window. Các tình huống Win+D/Explorer restart/virtual desktop cần kiểm thử trên từng hệ điều hành thật; không xem build thành công là bằng chứng đã hỗ trợ mọi shell.
 

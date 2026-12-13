@@ -32,6 +32,12 @@ void ManagerWindow::layoutControls() {
     if (!hwnd || rebuilding_)
         return;
     rebuilding_ = true;
+    HWND focused = GetFocus();
+    int focusedId = GetParent(focused) == hwnd ? GetDlgCtrlID(focused) : 0;
+    DWORD selectionStart = 0, selectionEnd = 0;
+    if (focusedId)
+        SendMessageW(focused, EM_GETSEL, reinterpret_cast<WPARAM>(&selectionStart),
+                     reinterpret_cast<LPARAM>(&selectionEnd));
     struct Draft {
         std::wstring text;
         int index = 0;
@@ -46,10 +52,10 @@ void ManagerWindow::layoutControls() {
             wchar_t cls[64]{};
             GetClassNameW(c, cls, 64);
             Draft d;
-            d.combo = wcscmp(cls, L"COMBOBOX") == 0;
-            d.check = wcscmp(cls, L"BUTTON") == 0 &&
+            d.combo = _wcsicmp(cls, L"COMBOBOX") == 0;
+            d.check = _wcsicmp(cls, L"BUTTON") == 0 &&
                       (GetWindowLongPtrW(c, GWL_STYLE) & BS_TYPEMASK) == BS_AUTOCHECKBOX;
-            d.edit = wcscmp(cls, L"EDIT") == 0;
+            d.edit = _wcsicmp(cls, L"EDIT") == 0;
             d.text = textOf(id);
             if (d.combo)
                 d.index = static_cast<int>(SendMessageW(c, CB_GETCURSEL, 0, 0));
@@ -63,21 +69,25 @@ void ManagerWindow::layoutControls() {
         DestroyWindow(c);
     controls_.clear();
     search_ = nullptr;
-    if (uiFont_)
-        DeleteObject(uiFont_);
-    uiFont_ =
-        CreateFontW(-static_cast<int>(13 * dpi_), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                    OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    if (!uiFont_ || fontDpi_ != dpi_) {
+        if (uiFont_)
+            DeleteObject(uiFont_);
+        uiFont_ = CreateFontW(-static_cast<int>(13 * dpi_), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                              DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+                              DEFAULT_PITCH, L"Segoe UI");
+        fontDpi_ = dpi_;
+    }
     if (editBrush_) {
         DeleteObject(editBrush_);
         editBrush_ = nullptr;
     }
     RECT client;
     GetClientRect(hwnd, &client);
-    float width = client.right / dpi_, height = client.bottom / dpi_, sidebar = width < 1000 ? 76.f : 194.f,
-          left = sidebar + 30, content = width - left - 30;
+    float width = client.right / dpi_, height = client.bottom / dpi_;
+    const StudioLayout layout(width, height);
+    float left = layout.left, content = layout.content;
     auto tr = [&](const wchar_t *vi, const wchar_t *en) { return app_.tr(vi, en); };
-    float y = 165.f - scroll_;
+    float y = layout.pageTop - scroll_;
     auto combo = [&](int id, Rect r) {
         return control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL,
                        id, r);
@@ -90,9 +100,8 @@ void ManagerWindow::layoutControls() {
         SendMessageW(c, BM_SETCHECK, state ? BST_CHECKED : BST_UNCHECKED, 0);
     };
     if (page == 0) {
-        float searchWidth = std::min(250.f, content - 430);
-        search_ =
-            control(L"EDIT", query_, ES_AUTOHSCROLL, 90, {left + content - searchWidth, 22, searchWidth, 32});
+        search_ = control(L"EDIT", query_, ES_AUTOHSCROLL, 90,
+                          {layout.searchX, layout.searchY, layout.searchWidth, 32});
         SendMessageW(search_, EM_SETCUEBANNER, TRUE,
                      reinterpret_cast<LPARAM>(tr(L"Tìm mẫu…", L"Search faces…").c_str()));
     } else if (page == 1 || page == 2) {
@@ -114,8 +123,9 @@ void ManagerWindow::layoutControls() {
                 BS_PUSHBUTTON, 150, {left + content - 144, y + 10, 144, 32});
         auto *w = selected();
         if (w) {
-            float preview = std::clamp(content * .43f, 230.f, 380.f), right = left + preview + 25,
-                  rw = content - preview - 25;
+            const auto editor = layout.editor(page, static_cast<float>(scroll_));
+            float right = editor.formX, rw = editor.formWidth;
+            const float y = editor.formBase;
             if (page == 1) {
                 label(tr(L"Mẫu đồng hồ", L"Clock face"), {right, y + 75, rw, 22});
                 auto face = combo(101, {right, y + 101, rw, 280});
@@ -241,10 +251,20 @@ void ManagerWindow::layoutControls() {
         ScreenToClient(hwnd, &top);
         // Combo height is the drop-down height, not its visible row height.
         float topDip = top.y / dpi_;
-        if (page != 0 && (topDip < 153 || topDip + 28 > height - 28))
+        if (page != 0 && (topDip < layout.viewportTop(page) || topDip + 28 > layout.viewportBottom(page)))
             ShowWindow(c, SW_HIDE);
     }
     rebuilding_ = false;
+    if (focusedId && lastEditorPage_ == page && lastEditorWidget_ == selectedWidget) {
+        HWND restored = GetDlgItem(hwnd, focusedId);
+        if (restored && IsWindowVisible(restored)) {
+            SetFocus(restored);
+            wchar_t name[32]{};
+            GetClassNameW(restored, name, 32);
+            if (_wcsicmp(name, L"EDIT") == 0)
+                SendMessageW(restored, EM_SETSEL, selectionStart, selectionEnd);
+        }
+    }
 }
 bool ManagerWindow::applyEditor() {
     auto *w = selected();
@@ -397,8 +417,8 @@ void ManagerWindow::action(int a, int value) {
         break;
     case 4:
         app_.addWidget(themes()[selectedTheme].id);
-        status_ = app_.tr(L"Đã thêm widget. Mở ‘Widget của tôi’ để tùy chỉnh.",
-                          L"Widget added. Visit My widgets to customize.");
+        status_ = app_.tr(L"Đã thêm đồng hồ. Bấm ‘Xem desktop’ để hiển thị trên wallpaper hiện tại.",
+                          L"Clock added. Choose View desktop to see it on your current wallpaper.");
         refresh(false);
         break;
     case 5:
@@ -504,6 +524,9 @@ void ManagerWindow::action(int a, int value) {
         scroll_ = 0;
         lastEditorPage_ = -1;
         refresh();
+        break;
+    case 25:
+        app_.viewDesktop();
         break;
     }
 }
