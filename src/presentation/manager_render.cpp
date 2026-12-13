@@ -1,5 +1,6 @@
 #include "../application.h"
 #include "../platform/settings.h"
+#include "brand.h"
 #include "manager_window.h"
 #include <cmath>
 #include <cwctype>
@@ -33,10 +34,7 @@ void ManagerWindow::render() {
     Canvas c(app_.graphics, target_);
     c.fill({0, 0, sidebar, height}, dark ? 0x101512 : 0xEAEFE4);
     c.line(sidebar, 0, sidebar, height, line);
-    c.fill({24, 26, 32, 32}, 0xB6F36A, 10);
-    c.line(40, 33, 40, 49, 0x20311D, 2);
-    c.line(40, 42, 47, 42, 0x20311D, 2);
-    c.circle(40, 42, 2, 0x20311D);
+    drawBrand(c, {22, 24, 36, 36});
     if (sidebar > 100) {
         c.text(L"tiko", {68, 19, 112, 40}, 30, fg, true);
         c.text(L"A MOMENT OF YOUR OWN", {24, 69, 150, 22}, 8, muted, true);

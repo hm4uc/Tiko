@@ -25,10 +25,10 @@ void ManagerWindow::create() {
     cls.lpfnWndProc = procedure;
     cls.lpszClassName = L"Tiko.Studio";
     cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    cls.hIcon = LoadIconW(app_.instance, MAKEINTRESOURCEW(1));
-    cls.hIconSm = cls.hIcon;
-    RegisterClassExW(&cls);
     UINT dpi = systemDpi();
+    cls.hIcon = app_.icons.get(app_.instance, MulDiv(32, dpi, 96));
+    cls.hIconSm = app_.icons.get(app_.instance, MulDiv(16, dpi, 96));
+    RegisterClassExW(&cls);
     float scale = dpi / 96.f;
     RECT work{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
@@ -57,6 +57,12 @@ void ManagerWindow::show() {
     refresh();
     ShowWindow(hwnd, SW_RESTORE);
     SetForegroundWindow(hwnd);
+}
+void ManagerWindow::updateIcons(UINT dpi) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(app_.icons.get(app_.instance, MulDiv(32, dpi, 96))));
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(app_.icons.get(app_.instance, MulDiv(16, dpi, 96))));
 }
 void ManagerWindow::refresh(bool controls) {
     if (!hwnd)
@@ -157,6 +163,7 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     switch (msg) {
     case WM_CREATE:
         s->dpi_ = windowDpi(hwnd) / 96.f;
+        s->updateIcons(windowDpi(hwnd));
         return 0;
     case WM_ERASEBKGND:
         return 1;
@@ -204,6 +211,7 @@ LRESULT CALLBACK ManagerWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     }
     case WM_DPICHANGED: {
         s->dpi_ = HIWORD(wp) / 96.f;
+        s->updateIcons(HIWORD(wp));
         if (s->target_)
             s->target_->SetDpi(static_cast<float>(HIWORD(wp)), static_cast<float>(HIWORD(wp)));
         auto *r = reinterpret_cast<RECT *>(lp);

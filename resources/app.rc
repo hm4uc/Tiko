@@ -1,5 +1,6 @@
 #include <windows.h>
-1 ICON "tiko.ico"
+#include "resource.h"
+IDI_TIKO ICON "tiko.ico"
 1 RT_MANIFEST "app.manifest"
 1 VERSIONINFO
 FILEVERSION 0,1,0,0

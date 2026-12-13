@@ -1,5 +1,6 @@
 #pragma once
 #include "domain/model.h"
+#include "platform/icons.h"
 #include "presentation/drawing.h"
 #include <memory>
 
@@ -11,6 +12,7 @@ class Application {
     Application();
     Settings settings;
     Graphics graphics;
+    Icons icons;
     HINSTANCE instance = nullptr;
     HWND controller = nullptr;
     std::wstring path;
@@ -41,7 +43,6 @@ class Application {
 
   private:
     HANDLE mutex_ = nullptr;
-    HICON icon_ = nullptr;
     UINT taskbarCreated_ = 0;
     int recentAlarm_ = 0;
     bool exiting_ = false, writable_ = true;

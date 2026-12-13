@@ -37,6 +37,7 @@ class ManagerWindow {
     int lastEditorPage_ = -1, lastEditorWidget_ = 0;
     int editingAlarm_ = 0;
     void render();
+    void updateIcons(UINT dpi);
     void layoutControls();
     void destroyControls();
     HWND control(const wchar_t *cls, const std::wstring &title, DWORD style, int id, Rect r);

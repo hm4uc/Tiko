@@ -16,8 +16,6 @@ Application::~Application() {
         tray(false);
         DestroyWindow(controller);
     }
-    if (icon_)
-        DestroyIcon(icon_);
     if (mutex_)
         CloseHandle(mutex_);
 }
@@ -48,12 +46,13 @@ bool Application::initialize(HINSTANCE inst, bool background, bool portable, con
     cls.hInstance = inst;
     cls.lpfnWndProc = procedure;
     cls.lpszClassName = L"Tiko.Controller";
+    cls.hIcon = icons.get(inst, MulDiv(32, systemDpi(), 96));
+    cls.hIconSm = icons.get(inst, MulDiv(16, systemDpi(), 96));
     RegisterClassExW(&cls);
     controller = CreateWindowExW(WS_EX_TOOLWINDOW, L"Tiko.Controller", L"Tiko", WS_POPUP, 0, 0, 0, 0, nullptr,
                                  nullptr, inst, this);
     if (!controller)
         return false;
-    icon_ = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR));
     taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
     tray(true);
     RegisterHotKey(controller, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'T');
@@ -258,10 +257,13 @@ void Application::tray(bool add) {
     data.hWnd = controller;
     data.uID = 1;
     data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-    data.hIcon = icon_;
+    data.hIcon = icons.get(instance, MulDiv(16, systemDpi(), 96));
     data.uCallbackMessage = WM_APP + 1;
     wcscpy_s(data.szTip, L"Tiko · Ctrl+Alt+T");
-    Shell_NotifyIconW(add ? NIM_ADD : NIM_DELETE, &data);
+    if (!add)
+        Shell_NotifyIconW(NIM_DELETE, &data);
+    else if (!Shell_NotifyIconW(NIM_MODIFY, &data))
+        Shell_NotifyIconW(NIM_ADD, &data);
 }
 void Application::trayMenu() {
     HMENU m = CreatePopupMenu();
@@ -384,7 +386,11 @@ LRESULT CALLBACK Application::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         }
         break;
     case WM_DISPLAYCHANGE:
+        self->tray(true);
         self->rebuild();
+        return 0;
+    case WM_SETTINGCHANGE:
+        self->tray(true);
         return 0;
     case WM_CLOSE:
         self->shutdown();
