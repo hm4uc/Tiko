@@ -18,7 +18,7 @@ $targets = if ($Architecture -eq 'all') { @('x64','x86','arm64') } else { @($Arc
 $triples = @{x64='x86_64-w64-mingw32';x86='i686-w64-mingw32';arm64='aarch64-w64-mingw32'}
 $sources = @(
     'src\main.cpp','src\application.cpp','src\domain\model.cpp','src\platform\settings.cpp',
-    'src\presentation\drawing.cpp','src\presentation\widget_window.cpp','src\presentation\manager_window.cpp',
+    'src\presentation\drawing.cpp','src\presentation\flip_renderer.cpp','src\presentation\widget_window.cpp','src\presentation\manager_window.cpp',
     'src\presentation\manager_render.cpp','src\presentation\manager_editor.cpp',
     'third_party\desktop-clock\world_clock.cpp','third_party\desktop-clock\world_format.cpp','third_party\desktop-clock\window_pos.cpp'
 ) | ForEach-Object { Join-Path $projectRoot $_ }
@@ -46,7 +46,7 @@ foreach ($target in $targets) {
         $nativeArm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
         if ($target -ne 'arm64' -or $nativeArm) { & (Join-Path $output 'Tiko.Tests.exe'); if ($LASTEXITCODE -ne 0) { throw "Tests failed: $target" } }
         else { Write-Host 'ARM64 tests cross-compiled. Run on an ARM64 Windows machine.' }
-        $renderSources = @('tests\render_tests.cpp','src\presentation\drawing.cpp','src\domain\model.cpp','src\platform\settings.cpp','third_party\desktop-clock\world_clock.cpp','third_party\desktop-clock\window_pos.cpp') | ForEach-Object { Join-Path $projectRoot $_ }
+        $renderSources = @('tests\render_tests.cpp','src\presentation\drawing.cpp','src\presentation\flip_renderer.cpp','src\domain\model.cpp','src\platform\settings.cpp','third_party\desktop-clock\world_clock.cpp','third_party\desktop-clock\window_pos.cpp') | ForEach-Object { Join-Path $projectRoot $_ }
         & $compiler @flags @renderSources @libraries '-o' (Join-Path $output 'Tiko.RenderTests.exe')
         if($LASTEXITCODE -ne 0){throw "Render test build failed: $target"}
         if($target -ne 'arm64' -or $nativeArm){& (Join-Path $output 'Tiko.RenderTests.exe');if($LASTEXITCODE -ne 0){throw "Render tests failed: $target"}}

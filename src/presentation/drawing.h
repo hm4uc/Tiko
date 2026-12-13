@@ -6,6 +6,8 @@
 #include <windows.h>
 
 namespace tiko {
+struct FlipFrame;
+class FlipRenderer;
 struct Rect {
     float x, y, w, h;
     D2D1_RECT_F d2d() const {
@@ -40,7 +42,7 @@ class Canvas {
                 float alpha = 1);
     void arc(float x, float y, float radius, float fraction, uint32_t color, float width);
     void face(Rect r, const Theme &theme, const Widget &widget, const SYSTEMTIME &time, bool vi,
-              bool preview = false);
+              bool preview = false, const FlipFrame *frame = nullptr, FlipRenderer *flipRenderer = nullptr);
     ID2D1RenderTarget *target;
 
   private:

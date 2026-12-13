@@ -1,6 +1,6 @@
 # Báo cáo xác minh
 
-Ngày: **13/12/2026**, múi giờ Asia/Saigon. Bản `0.1.0` đã sửa hiển thị desktop và responsive, chưa ký số.
+Ngày: **13/12/2026**, múi giờ Asia/Saigon. Bản `0.1.0` đã sửa hiển thị desktop, responsive và bổ sung hiệu ứng Flip, chưa ký số.
 
 ## Môi trường
 
@@ -15,8 +15,8 @@ Ngày: **13/12/2026**, múi giờ Asia/Saigon. Bản `0.1.0` đã sửa hiển t
 | --- | --- | --- | --- |
 | Release executable | Đạt | Đạt | Đạt, cross-compile |
 | Test executable | Đạt | Đạt | Đã cross-compile |
-| Core/layout/placement: 26.399 assertions | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
-| Render: 768 kịch bản | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
+| Core/layout/placement/flip: 26.421 assertions | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
+| Render: 2.112 kịch bản | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
 | UI end-to-end: 21 mục | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
 | Bảo vệ cấu hình version không hỗ trợ khi recovery/đổi màn hình/thoát | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
 | Responsive: 5 tab × 4 kích thước, giữ bản nháp khi resize, bấm Thêm/Lưu thật | Đạt | Đạt qua WOW64 | Chưa chạy trên máy ARM64 |
@@ -25,6 +25,12 @@ Ngày: **13/12/2026**, múi giờ Asia/Saigon. Bản `0.1.0` đã sửa hiển t
 Core kiểm tra timer pause/resume/restart, chuyển phiên Pomodoro và sleep overshoot, stopwatch/laps, báo thức một lần/hằng ngày/snooze, mọi phút trên Word Clock, theme ID, helper upstream, timezone Windows, lưu Unicode, ghi thay thế nhiều lần, schema không hợp lệ và lỗi ghi.
 
 Render chạy Direct2D software thực tế: 24 theme × 4 mode × 4 size (160×100, 360×220, 960×220, 220×960) × 2 trạng thái nền. Kiểm tra `EndDraw`, có pixel hiển thị, alpha premultiplied hợp lệ và vùng trong suốt. Đây là kiểm tra render/alpha, không thay thế đánh giá thẩm mỹ bằng mắt.
+
+Flip bổ sung 1.344 khung render: ba theme, hai/ba thẻ, nền thường/trong suốt, chỉ giờ/phút/giây hoặc đồng thời các trường, tám vị trí trong chuyển động và bốn kích thước. Mỗi khung bind lại DC như widget thật, kiểm tra alpha, lỗi resource domain, số pixel thay đổi và trường không đổi phải giữ nguyên. Ảnh contact sheet được xem trực tiếp; chỉ nằm trong `build/`.
+
+Core Flip kiểm tra rollover 23:59:59 → 00:00:00, đồng bộ phút/giây, chế độ 12 giờ, callback trễ, bỏ qua nhảy giờ/resume, tắt chuyển động, bật/ẩn giây và kết thúc sau 420 ms. Adapter timezone kiểm tra timestamp và chữ số đến từ cùng snapshot.
+
+`scripts/verify-flip.ps1 -Seconds 30 -Capture` chụp điểm ảnh thật trên wallpaper: mỗi giây phải có ít nhất bốn trạng thái chuyển động trong 80–380 ms, chỉ một trạng thái đã ổn định trong 650–900 ms và chữ số khớp giây Windows. Phép thử phát hiện lỗi đặt lịch sau render có thể bỏ qua một giây khi vẽ vượt ranh giới; timer giờ được đặt trước render để khắc phục. Harness tạm dừng Tiko, dùng profile riêng, rồi khôi phục phiên cũ.
 
 UI end-to-end dùng cấu hình test riêng: startup; tạo widget đầu; trình chỉnh sửa; lưu form và Unicode; bật xuyên chuột/khôi phục; nhiều widget; Pomodoro start/pause; đổi timer về đồng hồ; thêm/sửa báo thức; nhân bản/xóa widget; đổi Việt/Anh; sáng/tối; resize hẹp; đóng xuống khay; mở lại qua recovery.
 
@@ -46,14 +52,14 @@ Chạy bản Release x64, khởi động `--background`, không mở thư viện
 
 | Kịch bản | Thời gian | CPU một core | CPU toàn máy, 16 luồng | Working set trung bình | Private bytes trung bình |
 | --- | --- | --- | --- | --- | --- |
-| 1 Flip, ẩn giây | 60,799 giây | 0% theo bộ đếm* | 0% theo bộ đếm* | 23,897 MiB | 8,735 MiB |
-| 6 mẫu khác nhau, hiện giây | 30,371 giây | 1,0804% | 0,0675% | 32,553 MiB | 16,699 MiB |
+| 1 Flip, ẩn giây | 60,754 giây | 0,0257% | 0,0016% | 25,288 MiB | 10,837 MiB |
+| 6 mẫu khác nhau, hiện giây, có Flip lật | 30,372 giây | 3,8584% | 0,2411% | 33,359 MiB | 17,105 MiB |
 
-Working set đỉnh trong lượt một widget: **23,930 MiB**. Handle đầu/cuối: **209/209**. *CPU total delta không tăng ở độ phân giải bộ đếm trong lượt này; điều đó không có nghĩa app tuyệt đối không dùng CPU. Số phần trăm rất nhỏ có sai số tương đối đáng kể.
+Working set đỉnh trong lượt một widget: **26,027 MiB**. Handle đầu/cuối: **209/209**. CPU total delta **0,015625 giây**; số phần trăm rất nhỏ có sai số tương đối đáng kể do độ phân giải bộ đếm.
 
-Lượt 6 widget dùng Flip, Analog, Digital, Word, Nixie và Cyber cùng lúc. Working set đỉnh **33,395 MiB**, handle đầu/cuối **216/214**; CPU total delta **0,328125 giây**. CPU một core của lượt này cao hơn 0,5%; CPU theo toàn máy vẫn dưới 0,5%. Cần nêu rõ cách tính khi đối chiếu ngân sách CPU.
+Lượt 6 widget dùng Flip, Analog, Digital, Word, Nixie và Cyber cùng lúc. Working set đỉnh **34,902 MiB**, handle đầu/cuối **216/214**; CPU total delta **1,171875 giây**. Có tính chi phí Flip lật mỗi giây. CPU một core của lượt này cao hơn 0,5%; CPU theo toàn máy vẫn dưới 0,5%. Cần nêu rõ cách tính khi đối chiếu ngân sách CPU.
 
-Hai lượt trên dùng bản đã sửa desktop, Release x64 SHA-256 `431366f1baa24be98107cbd70ca4629a28967e27ece28c86f1c6fb34c1d42ed6`. Không dùng lại số đo của bản widget chưa hiển thị được. Dữ liệu không chứa đường dẫn cá nhân: [benchmarks.json](benchmarks.json).
+Hai lượt trên dùng bản có hiệu ứng Flip và sửa lịch ranh giới giây, Release x64 SHA-256 `950dbce9fae1bd944f7447c9a89357b1750077eb656a14b4959dda62b87b63f9`. Không dùng lại số đo của bản widget tĩnh. Dữ liệu không chứa đường dẫn cá nhân: [benchmarks.json](benchmarks.json).
 
 Mục tiêu ban đầu RAM dưới 15 MB **chưa đạt nếu dùng working set**. Private memory dưới 15 MiB trong lượt đo này; hai khái niệm không được đánh đồng. Mục tiêu CPU dưới 0,5% và EXE dưới 10 MB đạt trên cấu hình thử đã nêu. Khi mở studio thư viện, working set đã quan sát khoảng 44–49 MiB; app giải phóng render target studio khi ẩn nhưng không cam kết working set lập tức về như lần khởi động nền.
 
@@ -61,9 +67,9 @@ Kích thước EXE Release ở bản đo trên:
 
 | Kiến trúc | Bytes | KiB |
 | --- | --- | --- |
-| x64 | 577.024 | 563,5 |
-| x86 | 635.904 | 621 |
-| ARM64 | 511.488 | 499,5 |
+| x64 | 584.704 | 571 |
+| x86 | 643.072 | 628 |
+| ARM64 | 516.096 | 504 |
 
 Import table đã kiểm tra: chỉ Windows system DLL/UCRT, không yêu cầu DLL runtime C++ bên ngoài. Các notice cho runtime được kèm trong gói portable.
 
@@ -80,4 +86,4 @@ Chạy lại bằng `scripts/benchmark.ps1`; JSON thô được tạo trong `bui
 
 ## Giới hạn sản phẩm được công bố
 
-Flip hiện là kiểu số chia đôi, không có chuyển động lật. Nixie là vector. Word Clock bằng tiếng Anh và chia theo 5 phút. Lap history chỉ trong phiên chạy. Báo thức không đánh thức máy, không phát bù giờ đã lỡ. Pomodoro sau gián đoạn dài chuyển tối đa một phiên, tránh chuỗi thông báo dồn. Xem README và ARCHITECTURE để biết hành vi chi tiết.
+Flip dùng phối cảnh phần mềm bằng các dải bitmap cache, không cần Direct3D/WebView. Chỉ thẻ đổi số lật trong 420 ms; Windows tắt client-area animation thì cập nhật tĩnh, preview luôn tĩnh. Nixie là vector. Word Clock bằng tiếng Anh và chia theo 5 phút. Lap history chỉ trong phiên chạy. Báo thức không đánh thức máy, không phát bù giờ đã lỡ. Pomodoro sau gián đoạn dài chuyển tối đa một phiên, tránh chuỗi thông báo dồn. Xem README và ARCHITECTURE để biết hành vi chi tiết.

@@ -252,10 +252,20 @@ bool setStartup(bool enabled, const std::wstring &configuration) {
     RegCloseKey(key);
     return result == ERROR_SUCCESS;
 }
-SYSTEMTIME widgetTime(const Widget &w) {
+SYSTEMTIME widgetTime(const Widget &w, int64_t *wallSecond) {
     SYSTEMTIME t{};
     if (w.zone.empty() || !GetZoneTime(w.zone.c_str(), &t))
         GetLocalTime(&t);
+    if (wallSecond) {
+        // Derive the timeline and digits from the same snapshot. A separate
+        // UTC read can cross a second boundary and falsely look like a jump.
+        FILETIME fileTime{};
+        SystemTimeToFileTime(&t, &fileTime);
+        ULARGE_INTEGER stamp;
+        stamp.LowPart = fileTime.dwLowDateTime;
+        stamp.HighPart = fileTime.dwHighDateTime;
+        *wallSecond = static_cast<int64_t>(stamp.QuadPart / 10000000ULL);
+    }
     return t;
 }
 std::wstring clockText(const SYSTEMTIME &t, bool seconds, bool hour12) {

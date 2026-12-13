@@ -21,9 +21,11 @@ flowchart LR
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | `src/domain/model.*` | Model cấu hình, catalog ID ổn định, máy trạng thái timer/Pomodoro, định dạng khoảng thời gian, chữ Word Clock, quy tắc báo thức |
+| `src/domain/flip_clock.h` | Timeline lật dùng chung cho giờ/phút/giây; nhận snapshot thời gian và monotonic tick, bỏ qua nhảy giờ/resume |
 | `src/platform/settings.*` | INI Unicode và kiểm tra dữ liệu; save nguyên tử; Windows timezone, startup và khôi phục vị trí qua danh sách màn hình thật |
 | `src/application.*` | Composition, vòng đời widget, single instance, tray, hotkey, phát thông báo và điều phối tick |
 | `src/presentation/drawing.*` | Vector renderer dùng chung cho preview và widget, cache định dạng chữ, hệ tọa độ thiết kế cố định |
+| `src/presentation/flip_renderer.*` | Ba thẻ đồng đều khi có giây; cache hai mặt số mỗi thẻ, chiếu phối cảnh lá lật và bóng đổ bằng Direct2D 1.0 |
 | `src/presentation/widget_window.*` | Layered window alpha theo pixel, sự kiện chuột/DPI, lịch vẽ lại, adapter desktop Explorer |
 | `src/presentation/manager_*` | Bố cục studio responsive, form native, điều hướng và chỉnh sửa |
 | `src/presentation/layout.h` | Geometry dùng chung cho renderer, form và vùng bấm; breakpoint, một/hai cột và footer cố định |
@@ -36,6 +38,8 @@ Domain nhận timestamp số nguyên từ caller; không tự lấy giờ hoặc
 ## Ngân sách tài nguyên
 
 - Widget đồng hồ cập nhật theo phút nếu ẩn giây; theo giây nếu bật giây. Lịch được căn theo đồng hồ Windows để không tích lũy trôi.
+- Riêng Flip bật timer khung hình trong tối đa 420 ms khi số đổi, rồi hủy timer. Giờ/phút/giây dùng chung progress, chỉ các trường đổi số chuyển động. Windows tắt client-area animation thì cập nhật tĩnh; Remote Desktop giảm tần suất khung hình. Không thay đổi timer resolution toàn hệ thống.
+- Mỗi widget Flip giữ tối đa sáu bitmap số, rasterize theo kích thước thực tế. Khung hình chỉ chiếu các dải ảnh đã cache; giải phóng cache khi đổi mẫu/font/kích thước hoặc render target. Timestamp và chữ số lấy từ cùng snapshot để tránh lệch giây ở ranh giới; đổi giờ/DST hoặc resume nhảy thẳng đến giờ hiện tại.
 - Timer đang chạy cập nhật theo giây. Timer tạm dừng không tự kích hoạt repaint.
 - Controller chỉ bật timer 1 giây khi có timer chạy hoặc báo thức đang bật/snooze.
 - Preview thư viện tĩnh. Studio không có animation loop và giải phóng render target khi ẩn.
@@ -68,6 +72,6 @@ Cấu trúc cửa sổ Explorer là chi tiết triển khai Windows, có thể t
 ## Giới hạn hiện tại
 
 - Native form control có thể truy cập bằng bàn phím và expose qua Windows; thư viện/card tự vẽ có focus ring và Tab/Enter nhưng chưa có UI Automation provider chuyên dụng cho screen reader.
-- Flip dùng kiểu số chia đôi, chưa có animation lật. Điều này giữ lịch vẽ thưa, không tạo GPU/CPU loop.
+- Preview Flip tĩnh; animation chỉ chạy trên widget đồng hồ đang hiển thị khi đổi số.
 - Nền trong suốt áp dụng vào panel ngoài; các mặt số, tube và thẻ flip vẫn giữ hình dạng riêng.
 - Chưa có plugin/skin scripting hoặc tải mẫu qua mạng. Thêm mẫu bằng catalog và renderer có kiểm thử.

@@ -1,5 +1,6 @@
 #pragma once
 #include "drawing.h"
+#include "flip_renderer.h"
 
 namespace tiko {
 class Application;
@@ -17,6 +18,10 @@ class WidgetWindow {
 
   private:
     Application &app_;
+    FlipClock flipClock_;
+    FlipRenderer flipRenderer_;
+    bool motion_ = true;
+    UINT frameInterval_ = 16;
     ID2D1DCRenderTarget *target_ = nullptr;
     HDC dc_ = nullptr;
     HBITMAP bitmap_ = nullptr;
@@ -26,6 +31,7 @@ class WidgetWindow {
     void disposeSurface();
     void persistBounds();
     void toggleTimer();
+    void motionPreference();
     static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
 };
 } // namespace tiko

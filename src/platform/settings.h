@@ -8,7 +8,7 @@ bool loadSettings(const std::wstring &path, Settings &settings, std::wstring &er
 bool saveSettings(const std::wstring &path, const Settings &settings, std::wstring &error);
 bool startupEnabled();
 bool setStartup(bool enabled, const std::wstring &configuration);
-SYSTEMTIME widgetTime(const Widget &widget);
+SYSTEMTIME widgetTime(const Widget &widget, int64_t *wallSecond = nullptr);
 std::wstring dateText(const SYSTEMTIME &time, bool vietnamese);
 std::wstring clockText(const SYSTEMTIME &time, bool seconds, bool hour12);
 int64_t unixSeconds();

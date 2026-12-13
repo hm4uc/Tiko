@@ -1,5 +1,6 @@
 #include "drawing.h"
 #include "../platform/settings.h"
+#include "flip_renderer.h"
 #include <cmath>
 #include <cwchar>
 
@@ -99,8 +100,8 @@ void Canvas::arc(float x, float y, float radius, float fraction, uint32_t c, flo
     }
     path->Release();
 }
-void Canvas::face(Rect r, const Theme &source, const Widget &w, const SYSTEMTIME &time, bool vi,
-                  bool preview) {
+void Canvas::face(Rect r, const Theme &source, const Widget &w, const SYSTEMTIME &time, bool vi, bool preview,
+                  const FlipFrame *frame, FlipRenderer *flipRenderer) {
     Theme t = source;
     if (w.customAccent)
         t.accent = w.accent;
@@ -150,22 +151,12 @@ void Canvas::face(Rect r, const Theme &source, const Widget &w, const SYSTEMTIME
     }
     switch (t.face) {
     case Face::Flip: {
-        fill({26, 32, 146, 142}, t.light ? 0xFAF8F2 : 0x222527, 12);
-        fill({188, 32, 146, 142}, t.light ? 0xFAF8F2 : 0x222527, 12);
-        text(h, {24, 21, 150, 154}, 115, fg, true, center, w.font);
-        text(m, {186, 21, 150, 154}, 115, fg, true, center, w.font);
-        line(26, 103, 172, 103, t.background, 3);
-        line(188, 103, 334, 103, t.background, 3);
-        circle(27, 103, 3, t.background);
-        circle(171, 103, 3, t.background);
-        circle(189, 103, 3, t.background);
-        circle(333, 103, 3, t.background);
-        if (w.seconds)
-            text(s, {280, 176, 44, 26}, 17, ac, true, center);
-        if (w.hour12)
-            text(time.wHour >= 12 ? L"PM" : L"AM", {31, 36, 36, 20}, 10, fg, true, center);
-        if (w.date)
-            text(date, {20, 179, w.seconds ? 260.f : 320.f, 25}, 12, fg, false, center, w.font, .6f);
+        if (frame && flipRenderer) {
+            float dpiX = 96, dpiY = 96;
+            target->GetDpi(&dpiX, &dpiY);
+            flipRenderer->draw(*this, t, w, time, vi, *frame, scale * dpiX / 96);
+        } else
+            drawStaticFlip(*this, t, w, time, vi);
         break;
     }
     case Face::Analog: {

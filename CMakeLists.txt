@@ -14,7 +14,7 @@ add_library(tiko_windows STATIC src/platform/settings.cpp
     third_party/desktop-clock/world_format.cpp)
 target_link_libraries(tiko_windows PUBLIC tiko_domain user32 shell32 advapi32)
 add_executable(Tiko WIN32 src/main.cpp src/application.cpp resources/app.rc
-    src/presentation/drawing.cpp src/presentation/widget_window.cpp
+    src/presentation/drawing.cpp src/presentation/flip_renderer.cpp src/presentation/widget_window.cpp
     src/presentation/manager_window.cpp src/presentation/manager_render.cpp
     src/presentation/manager_editor.cpp)
 target_link_libraries(Tiko PRIVATE tiko_windows d2d1 dwrite dwmapi uxtheme comctl32 comdlg32 gdi32 ole32 winmm uuid)
@@ -22,7 +22,7 @@ enable_testing()
 add_executable(Tiko.Tests tests/tests.cpp)
 target_link_libraries(Tiko.Tests PRIVATE tiko_windows)
 add_test(NAME Tiko.Core COMMAND Tiko.Tests)
-add_executable(Tiko.RenderTests tests/render_tests.cpp src/presentation/drawing.cpp)
+add_executable(Tiko.RenderTests tests/render_tests.cpp src/presentation/drawing.cpp src/presentation/flip_renderer.cpp)
 target_link_libraries(Tiko.RenderTests PRIVATE tiko_windows d2d1 dwrite ole32 gdi32 uuid)
 add_test(NAME Tiko.Render COMMAND Tiko.RenderTests)
 foreach(target tiko_domain tiko_windows Tiko Tiko.Tests Tiko.RenderTests)

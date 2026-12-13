@@ -19,13 +19,17 @@ HWND desktopHost() {
     return host;
 }
 } // namespace
-WidgetWindow::WidgetWindow(Application &app, int widgetId) : id(widgetId), app_(app) {}
+WidgetWindow::WidgetWindow(Application &app, int widgetId)
+    : id(widgetId), app_(app), flipRenderer_(app.graphics) {}
 WidgetWindow::~WidgetWindow() {
     if (IsWindow(hwnd))
         DestroyWindow(hwnd);
     disposeSurface();
 }
 void WidgetWindow::disposeSurface() {
+    if (hwnd)
+        KillTimer(hwnd, 3);
+    flipRenderer_.clear();
     if (target_) {
         target_->Release();
         target_ = nullptr;
@@ -65,6 +69,10 @@ void WidgetWindow::apply() {
     auto *w = app_.widget(id);
     if (!w || !IsWindow(hwnd))
         return;
+    KillTimer(hwnd, 3);
+    flipClock_.reset();
+    flipRenderer_.clear();
+    motionPreference();
     applying_ = true;
     HWND host = w->topmost ? nullptr : desktopHost();
     // Keep a top-level layered surface. Reparenting it into Explorer as a child
@@ -125,16 +133,32 @@ void WidgetWindow::render() {
         disposeSurface();
         return;
     }
+    const bool flip = themeById(w->theme).face == Face::Flip && w->mode == Mode::Clock;
+    int64_t wallSecond = 0;
+    const auto time = widgetTime(*w, flip ? &wallSecond : nullptr);
+    SetPropW(hwnd, L"Tiko.ClockSecond", reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(time.wSecond) + 1));
+    FlipFrame frame;
+    if (flip) {
+        const FlipSample sample{time.wHour, time.wMinute, time.wSecond, time.wMilliseconds,
+                                wallSecond, w->seconds,   w->hour12};
+        flipClock_.observe(sample, GetTickCount64(), motion_);
+        frame = flipClock_.frame(GetTickCount64());
+        SetPropW(hwnd, L"Tiko.FlipProgress",
+                 reinterpret_cast<HANDLE>(
+                     static_cast<ULONG_PTR>(frame.active ? frame.progress * 1000 + 1 : 1001)));
+    } else
+        flipClock_.reset();
     target_->BeginDraw();
     target_->Clear(D2D1::ColorF(0, 0.f));
     target_->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     {
         Canvas c(app_.graphics, target_);
-        auto t = widgetTime(*w);
-        c.face({0, 0, static_cast<float>(width), static_cast<float>(height)}, themeById(w->theme), *w, t,
-               app_.settings.vietnamese);
+        c.face({0, 0, static_cast<float>(width), static_cast<float>(height)}, themeById(w->theme), *w, time,
+               app_.settings.vietnamese, false, flip ? &frame : nullptr, flip ? &flipRenderer_ : nullptr);
     }
-    if (FAILED(target_->EndDraw())) {
+    const HRESULT drawResult = target_->EndDraw();
+    SetPropW(hwnd, L"Tiko.DrawStatus", reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(drawResult) + 1));
+    if (FAILED(drawResult)) {
         disposeSurface();
         return;
     }
@@ -146,6 +170,16 @@ void WidgetWindow::render() {
     const DWORD presentationError = presented ? ERROR_SUCCESS : GetLastError();
     SetPropW(hwnd, L"Tiko.PresentationStatus",
              reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(presentationError) + 1));
+    if (frame.active) {
+        SetTimer(hwnd, 3, frameInterval_, nullptr);
+    } else
+        KillTimer(hwnd, 3);
+}
+void WidgetWindow::motionPreference() {
+    BOOL enabled = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0))
+        motion_ = enabled != FALSE;
+    frameInterval_ = GetSystemMetrics(SM_REMOTESESSION) ? 33 : 16;
 }
 void WidgetWindow::schedule() {
     KillTimer(hwnd, 1);
@@ -285,12 +319,22 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     }
     case WM_TIMER:
         if (wp == 1) {
-            self->render();
+            // Arm the next boundary before drawing. A draw that crosses the
+            // boundary must not postpone an early tick for a whole second.
             self->schedule();
+            self->render();
         }
+        if (wp == 3)
+            self->render();
+        return 0;
+    case WM_SETTINGCHANGE:
+        self->motionPreference();
+        self->flipClock_.reset();
+        self->render();
         return 0;
     case WM_TIMECHANGE:
     case WM_POWERBROADCAST:
+        self->flipClock_.reset();
         self->render();
         self->schedule();
         break;
@@ -367,6 +411,7 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     }
     case WM_DESTROY:
         KillTimer(hwnd, 1);
+        KillTimer(hwnd, 3);
         return 0;
     case WM_NCDESTROY:
         self->hwnd = nullptr;

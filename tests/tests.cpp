@@ -1,3 +1,4 @@
+#include "../src/domain/flip_clock.h"
 #include "../src/domain/model.h"
 #include "../src/platform/settings.h"
 #include "../src/presentation/layout.h"
@@ -243,7 +244,81 @@ void layoutTests() {
             }
         }
 }
+void flipTests() {
+    Widget widget;
+    for (const wchar_t *zone : {L"", L"UTC", L"SE Asia Standard Time"}) {
+        widget.zone = zone;
+        int64_t wallSecond = 0;
+        const auto time = widgetTime(widget, &wallSecond);
+        FILETIME fileTime{};
+        require(SystemTimeToFileTime(&time, &fileTime) != FALSE, "clock snapshot is a valid date");
+        ULARGE_INTEGER stamp;
+        stamp.LowPart = fileTime.dwLowDateTime;
+        stamp.HighPart = fileTime.dwHighDateTime;
+        require(wallSecond * 1000 + time.wMilliseconds == static_cast<int64_t>(stamp.QuadPart / 10000ULL),
+                "digits and flip timeline come from the same timezone snapshot");
+    }
+    FlipClock clock;
+    FlipSample sample{23, 59, 59, 980, 100, true, false};
+    clock.observe(sample, 10000);
+    require(!clock.frame(10000).active, "startup does not animate stale digits");
+    sample = {0, 0, 0, 12, 101, true, false};
+    clock.observe(sample, 10032);
+    auto frame = clock.frame(10032);
+    require(frame.changed == 7 && frame.previous == std::array<int, 3>{23, 59, 59} &&
+                frame.current == std::array<int, 3>{0, 0, 0},
+            "midnight rolls hours minutes seconds together");
+    require(frame.progress > .028f && frame.progress < .029f,
+            "animation starts at the wall boundary despite callback delay");
+    sample.millisecond = 210;
+    clock.observe(sample, 10230);
+    require(clock.frame(10230).changed == 7 && clock.frame(10230).progress == .5f,
+            "all changing fields share one timeline and redraw does not restart it");
+    sample.millisecond = 420;
+    clock.observe(sample, 10440);
+    require(!clock.frame(10440).active && clock.frame(10440).changed == 0,
+            "finite animation ends after 420ms");
+    sample = {0, 0, 1, 0, 102, true, false};
+    clock.observe(sample, 11020);
+    require(clock.frame(11020).changed == 4, "second tick leaves hour and minute static");
+    sample = {0, 0, 2, 510, 103, true, false};
+    clock.observe(sample, 12530);
+    require(!clock.frame(12530).active, "late callbacks snap to current time");
+    sample = {1, 0, 0, 0, 3701, true, false};
+    clock.observe(sample, 13020);
+    require(!clock.frame(13020).active, "forward clock jump never replays missed flips");
+    sample = {0, 0, 0, 0, 101, true, false};
+    clock.observe(sample, 14020);
+    require(!clock.frame(14020).active, "backward clock jump snaps");
+    sample = {0, 0, 1, 0, 102, true, false};
+    clock.observe(sample, 15020, false);
+    require(!clock.frame(15020).active && clock.frame(15020).current[2] == 1,
+            "Windows disabled motion still updates the clock");
+    clock.reset();
+    sample = {11, 59, 0, 0, 1000, false, true};
+    clock.observe(sample, 20000);
+    sample = {12, 0, 0, 15, 1060, false, true};
+    clock.observe(sample, 80015);
+    require(clock.frame(80015).changed == 3 && clock.frame(80015).current[0] == 12,
+            "hidden seconds still synchronize the minute and 12-hour rollover");
+    sample = {12, 0, 59, 0, 1119, false, true};
+    clock.observe(sample, 139000);
+    require(!clock.frame(139000).active, "hidden seconds do not trigger flips");
+    sample.seconds = true;
+    clock.observe(sample, 139000);
+    require(!clock.frame(139000).active && clock.frame(139000).current[2] == 59,
+            "enabling seconds initializes all three fields without stale animation");
+    sample = {12, 1, 0, 0, 1120, true, true};
+    clock.observe(sample, 140000);
+    require(clock.frame(140000).changed == 6, "minute and second share rollover without changing hour");
+    sample = {12, 1, 1, 0, 1121, true, true};
+    clock.observe(sample, 200000);
+    require(!clock.frame(200000).active, "resume after elapsed discontinuity snaps");
+    clock.reset();
+    require(!clock.frame(200001).active, "reset cancels an outstanding animation");
+}
 int wmain() {
+    flipTests();
     timerTests();
     catalogTests();
     alarmTests();

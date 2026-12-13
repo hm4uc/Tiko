@@ -21,6 +21,7 @@ Các bản build nằm trong `dist/`; file EXE chưa ký số. Tình trạng ki�
 ## Tính năng
 
 - **24 mẫu**, 10 kiểu render: Flip, Analog, Minimal Digital, Word Clock, Nixie, Cyberpunk, Orbit, Terminal, Stack và Day Progress. Đây là 10 kiểu bố cục với 24 phối màu/biến thể, không phải 24 engine riêng.
+- Flip lật xuống quanh bản lề giữa như lịch lật, có phối cảnh và bóng đổ. Bật giây sẽ dùng ba thẻ giờ/phút/giây bằng nhau trên cùng hàng; các số thay đổi cùng mốc dùng chung một nhịp lật. Tôn trọng tùy chọn tắt animation của Windows.
 - Thư viện có preview, tìm kiếm, bộ lọc, chế độ sáng/tối. Bố cục đổi số cột theo cửa sổ; trình chỉnh sửa chuyển thành một cột khi hẹp, nút Lưu/Áp dụng luôn ở cuối cửa sổ. Nội dung chưa lưu được giữ khi resize/cuộn. Preview tĩnh, không chạy 24 đồng hồ nền trong thư viện.
 - Tối đa **32 widget** đồng thời; múi giờ Windows có chuyển giờ mùa hè; mỗi widget có cấu hình riêng.
 - Màu nhấn, font đã cài trên máy, độ rõ, nền trong suốt, ngày, giây, 12/24 giờ, tên riêng.
@@ -70,7 +71,7 @@ Mặc định: `%LOCALAPPDATA%\Tiko\settings.ini`. Không có database. Xóa fil
 
 Một phiên Tiko cho mỗi Windows session. Timer đang chạy được khôi phục từ snapshot thời gian khi mở lại; stopwatch tính cả thời gian app đóng, countdown tiếp tục theo thời gian đã trôi. Pomodoro sau sleep/đóng app chuyển tối đa một phiên khi hết giờ, tránh dồn hàng loạt thông báo. Lịch sử lap chỉ giữ trong phiên chạy hiện tại.
 
-Báo thức dùng giờ hệ thống Windows, không dùng múi giờ của từng widget. Máy phải thức và Tiko phải đang chạy để phát báo; app không đánh thức máy hoặc phát bù các báo thức đã lỡ. Thông báo có thể bị Windows Do Not Disturb chặn. Word Clock hiển thị chữ tiếng Anh, lượng tử theo 5 phút; bốn chấm bên dưới thể hiện phút lẻ. Nixie là minh họa vector, không phải ảnh chụp bóng đèn. Flip là bố cục chia đôi số, hiện chưa có chuyển động lật trang.
+Báo thức dùng giờ hệ thống Windows, không dùng múi giờ của từng widget. Máy phải thức và Tiko phải đang chạy để phát báo; app không đánh thức máy hoặc phát bù các báo thức đã lỡ. Thông báo có thể bị Windows Do Not Disturb chặn. Word Clock hiển thị chữ tiếng Anh, lượng tử theo 5 phút; bốn chấm bên dưới thể hiện phút lẻ. Nixie là minh họa vector, không phải ảnh chụp bóng đèn. Hiệu ứng Flip kéo dài 420 ms khi đổi số, sau đó dừng timer animation; preview thư viện vẫn tĩnh.
 
 ## Build và kiểm thử
 
@@ -93,6 +94,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify-recovery.ps1
 # Tạm hiện desktop rồi khôi phục các cửa sổ; ảnh local nằm trong build/
 powershell -ExecutionPolicy Bypass -File scripts/verify-responsive.ps1 -Capture
 powershell -ExecutionPolicy Bypass -File scripts/verify-desktop.ps1 -Capture
+powershell -ExecutionPolicy Bypass -File scripts/verify-flip.ps1 -Capture -Seconds 20
 
 # Benchmark chạy nền riêng, không thay đổi cấu hình cá nhân
 powershell -ExecutionPolicy Bypass -File scripts/benchmark.ps1 -Seconds 60
