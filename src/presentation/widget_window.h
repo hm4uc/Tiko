@@ -15,6 +15,7 @@ class WidgetWindow {
     void render();
     void schedule();
     void menu();
+    bool attachedToDesktop() const;
 
   private:
     Application &app_;

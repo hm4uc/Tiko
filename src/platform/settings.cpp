@@ -1,11 +1,38 @@
 #include "settings.h"
 #include "../../third_party/desktop-clock/window_pos.h"
 #include "../../third_party/desktop-clock/world_clock.h"
+#include "desktop.h"
 #include <cwchar>
 #include <limits>
 #include <shlobj.h>
 
 namespace tiko {
+const std::vector<TimeZoneOption> &availableTimeZones() {
+    static const std::vector<TimeZoneOption> entries = [] {
+        TimeZoneEntry all[256]{};
+        int n = EnumerateTimeZones(all, 256);
+        std::vector<TimeZoneOption> result;
+        result.reserve(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i)
+            result.push_back({all[i].keyName, all[i].displayName});
+        return result;
+    }();
+    return entries;
+}
+namespace {
+BOOL CALLBACK findDesktopHost(HWND hwnd, LPARAM data) {
+    if (FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr)) {
+        *reinterpret_cast<HWND *>(data) = hwnd;
+        return FALSE;
+    }
+    return TRUE;
+}
+} // namespace
+HWND desktopHost() {
+    HWND host = nullptr;
+    EnumWindows(findDesktopHost, reinterpret_cast<LPARAM>(&host));
+    return host;
+}
 int64_t unixSeconds() {
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
@@ -73,6 +100,7 @@ bool loadSettings(const std::wstring &path, Settings &out, std::wstring &error) 
         out = s;
         return true;
     }
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     if (number(path, L"Tiko", L"Version", 0, 0, 999) != 1) {
         error = L"Unsupported or invalid Tiko configuration version.";
         return false;
@@ -98,8 +126,8 @@ bool loadSettings(const std::wstring &path, Settings &out, std::wstring &error) 
         w.dateFormat = dateFormatById(get(path, section, L"DateFormat", L"weekday-month")).id;
         w.x = static_cast<int>(number(path, section, L"X", 100, -100000, 100000));
         w.y = static_cast<int>(number(path, section, L"Y", 100, -100000, 100000));
-        w.width = static_cast<int>(number(path, section, L"Width", 360, 160, 2400));
-        w.height = static_cast<int>(number(path, section, L"Height", 220, 100, 1600));
+        w.width = static_cast<int>(number(path, section, L"Width", 360, widgetMinWidth, widgetMaxWidth));
+        w.height = static_cast<int>(number(path, section, L"Height", 220, widgetMinHeight, widgetMaxHeight));
         w.opacity = static_cast<int>(number(path, section, L"Opacity", 255, 50, 255));
         w.seconds = flag(path, section, L"Seconds", false);
         w.date = flag(path, section, L"Date", true);
@@ -127,7 +155,6 @@ bool loadSettings(const std::wstring &path, Settings &out, std::wstring &error) 
         if (t.running)
             t.value = t.mode == Mode::Stopwatch ? t.value + elapsed : std::max<int64_t>(0, t.value - elapsed);
         t.anchor = now;
-        restoreVisiblePosition(w);
         s.widgets.push_back(w);
     }
     const int alarms = static_cast<int>(number(path, L"Tiko", L"Alarms", 0, 0, 32));
@@ -149,6 +176,12 @@ bool loadSettings(const std::wstring &path, Settings &out, std::wstring &error) 
 }
 bool saveSettings(const std::wstring &path, const Settings &s, std::wstring &error) {
     error.clear();
+    const auto slash = path.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) {
+        auto folder = path.substr(0, slash);
+        if (!folder.empty())
+            SHCreateDirectoryExW(nullptr, folder.c_str(), nullptr);
+    }
     const auto temp = path + L".tmp";
     HANDLE file =
         CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -226,7 +259,11 @@ bool saveSettings(const std::wstring &path, const Settings &s, std::wstring &err
         error = L"Could not save the configuration. Your previous file was preserved.";
         return false;
     }
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, path.c_str());
     return true;
+}
+std::wstring startupCommand(const std::wstring &executable, const std::wstring &configuration) {
+    return L"\"" + executable + L"\" --background --config \"" + configuration + L"\"";
 }
 bool startupEnabled() {
     wchar_t value[2048]{};
@@ -243,7 +280,7 @@ bool setStartup(bool enabled, const std::wstring &configuration) {
     if (enabled) {
         wchar_t exe[MAX_PATH]{};
         GetModuleFileNameW(nullptr, exe, MAX_PATH);
-        auto command = L"\"" + std::wstring(exe) + L"\" --background --config \"" + configuration + L"\"";
+        auto command = startupCommand(exe, configuration);
         result = RegSetValueExW(key, L"Tiko", 0, REG_SZ, reinterpret_cast<const BYTE *>(command.c_str()),
                                 static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
     } else {
@@ -253,6 +290,18 @@ bool setStartup(bool enabled, const std::wstring &configuration) {
     }
     RegCloseKey(key);
     return result == ERROR_SUCCESS;
+}
+bool syncStartupIfEnabled(const std::wstring &configuration) {
+    wchar_t value[2048]{};
+    DWORD len = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", L"Tiko",
+                     RRF_RT_REG_SZ, nullptr, value, &len) != ERROR_SUCCESS)
+        return false;
+    wchar_t exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (std::wstring(value) == startupCommand(exe, configuration))
+        return true;
+    return setStartup(true, configuration);
 }
 SYSTEMTIME widgetTime(const Widget &w, int64_t *wallSecond) {
     SYSTEMTIME t{};
@@ -317,15 +366,21 @@ void placeNewWidget(Widget &widget, const RECT &area, const std::vector<Widget> 
     widget.x = area.left + margin + offset % std::max(1, availableWidth - widget.width + 1);
     widget.y = area.top + margin + offset % std::max(1, availableHeight - widget.height + 1);
 }
-void restoreVisiblePosition(Widget &w) {
-    PositionContext ctx{&w};
+RECT visibleWidgetRect(const Widget &w) {
+    Widget copy = w;
+    PositionContext ctx{&copy};
     EnumDisplayMonitors(nullptr, nullptr, checkMonitor, reinterpret_cast<LPARAM>(&ctx));
-    if (!ctx.visible) {
-        POINT p{0, 0};
-        MONITORINFO m{sizeof(m)};
-        GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &m);
-        w.x = m.rcWork.left + 40;
-        w.y = m.rcWork.top + 60;
-    }
+    if (ctx.visible)
+        return RECT{w.x, w.y, w.x + w.width, w.y + w.height};
+    POINT p{0, 0};
+    MONITORINFO m{sizeof(m)};
+    GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &m);
+    const int x = m.rcWork.left + 40, y = m.rcWork.top + 60;
+    return RECT{x, y, x + w.width, y + w.height};
+}
+void restoreVisiblePosition(Widget &w) {
+    const RECT bounds = visibleWidgetRect(w);
+    w.x = bounds.left;
+    w.y = bounds.top;
 }
 } // namespace tiko

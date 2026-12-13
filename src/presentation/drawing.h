@@ -21,6 +21,7 @@ class Graphics {
   public:
     ID2D1Factory *factory = nullptr;
     IDWriteFactory *write = nullptr;
+    ID2D1StrokeStyle *roundStroke = nullptr;
     bool initialize();
     ~Graphics();
     IDWriteTextFormat *format(const std::wstring &family, float size, bool bold);
@@ -45,6 +46,12 @@ class Canvas {
               bool preview = false, const FlipFrame *frame = nullptr, FlipRenderer *flipRenderer = nullptr);
     ID2D1Factory *factory() const {
         return g_.factory;
+    }
+    ID2D1StrokeStyle *roundStroke() const {
+        return g_.roundStroke;
+    }
+    ID2D1SolidColorBrush *solidBrush(uint32_t color, float alpha = 1) {
+        return brush(color, alpha);
     }
     ID2D1RenderTarget *target;
 

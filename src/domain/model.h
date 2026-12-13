@@ -5,6 +5,10 @@
 #include <vector>
 
 namespace tiko {
+constexpr int widgetMinWidth = 160;
+constexpr int widgetMinHeight = 100;
+constexpr int widgetMaxWidth = 7680;
+constexpr int widgetMaxHeight = 4320;
 enum class Face { Flip, Analog, Digital, Word, Nixie, Cyber, Orbit, Terminal, Stack, Progress };
 struct Theme {
     const wchar_t *id;

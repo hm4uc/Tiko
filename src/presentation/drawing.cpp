@@ -7,13 +7,20 @@
 namespace tiko {
 constexpr float pi = 3.14159265358979323846f;
 bool Graphics::initialize() {
-    return SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &factory)) &&
-           SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
-                                         reinterpret_cast<IUnknown **>(&write)));
+    if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &factory)) ||
+        FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory),
+                                     reinterpret_cast<IUnknown **>(&write))))
+        return false;
+    factory->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND,
+                                                           D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND),
+                               nullptr, 0, &roundStroke);
+    return true;
 }
 Graphics::~Graphics() {
     for (auto &pair : formats_)
         pair.second->Release();
+    if (roundStroke)
+        roundStroke->Release();
     if (write)
         write->Release();
     if (factory)

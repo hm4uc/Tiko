@@ -142,6 +142,10 @@ void upstreamTests() {
     SYSTEMTIME time{};
     require(GetZoneTime(L"Tokyo Standard Time", &time), "real Windows timezone conversion");
     require(!GetZoneTime(L"invalid timezone", &time), "unknown zone rejected");
+    require(!availableTimeZones().empty(), "platform timezone adapter returns zones");
+    require(startupCommand(L"C:\\Apps\\Tiko.exe", L"C:\\Data\\settings.ini") ==
+                L"\"C:\\Apps\\Tiko.exe\" --background --config \"C:\\Data\\settings.ini\"",
+            "startup command quotes executable and configuration path");
 }
 void persistenceTests() {
     wchar_t temp[MAX_PATH];
@@ -150,6 +154,7 @@ void persistenceTests() {
     Settings source;
     source.vietnamese = true;
     source.dark = false;
+    source.quiet = true;
     Widget w;
     w.label = L"Đồng hồ Việt Nam 日本語";
     w.font = L"Segoe UI";
@@ -158,9 +163,18 @@ void persistenceTests() {
     w.zone = L"Tokyo Standard Time";
     w.customAccent = true;
     w.accent = 0xEFA733;
+    w.x = -1450;
+    w.y = 172;
+    w.width = 3200;
+    w.height = 1800;
     w.opacity = 123;
+    w.seconds = true;
+    w.date = false;
+    w.hour12 = true;
+    w.locked = true;
+    w.topmost = true;
     w.clickThrough = true;
-    w.width = 500;
+    w.transparent = true;
     w.mode = Mode::Stopwatch;
     w.timer.setMode(Mode::Stopwatch, GetTickCount64());
     w.timer.value = 12345;
@@ -175,13 +189,17 @@ void persistenceTests() {
     require(saveSettings(path, source, error), "atomic settings save");
     Settings restored;
     require(loadSettings(path, restored, error), "settings reload");
-    require(restored.vietnamese && !restored.dark && restored.widgets.size() == 1, "preferences round trip");
+    require(restored.vietnamese && !restored.dark && restored.quiet && restored.widgets.size() == 1,
+            "preferences round trip");
     const auto &copy = restored.widgets.front();
     require(copy.label == w.label && copy.zone == w.zone && copy.accent == w.accent &&
-                copy.dateFormat == L"iso",
+                copy.customAccent && copy.dateFormat == L"iso",
             "Unicode, timezone and date format round trip");
-    require(copy.clickThrough && copy.opacity == 123 && copy.width == 500,
-            "appearance and behavior round trip");
+    require(copy.x == -1450 && copy.y == 172 && copy.width == 3200 && copy.height == 1800,
+            "negative multi-monitor and large bounds preserved verbatim");
+    require(copy.seconds && !copy.date && copy.hour12 && copy.locked && copy.topmost &&
+                copy.clickThrough && copy.transparent && copy.opacity == 123,
+            "all widget appearance and behavior flags round trip");
     require(copy.mode == Mode::Stopwatch && copy.timer.value == 12345 && !copy.timer.running,
             "timer round trip");
     require(restored.alarms.front().label == a.label && !restored.alarms.front().daily,
@@ -193,12 +211,14 @@ void persistenceTests() {
     require(restored.widgets[0].label == source.widgets[0].label && restored.widgets[0].opacity == 220,
             "second save replaces the first values");
     WritePrivateProfileStringW(L"Widget0", L"Width", L"99999999", path.c_str());
+    WritePrivateProfileStringW(L"Widget0", L"Height", L"99999999", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"Opacity", L"-123", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"Theme", L"invalid", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"Zone", L"invalid", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"DateFormat", L"unknown", path.c_str());
     require(loadSettings(path, restored, error), "malformed field handling");
-    require(restored.widgets[0].width == 2400 && restored.widgets[0].opacity == 50,
+    require(restored.widgets[0].width == widgetMaxWidth &&
+                restored.widgets[0].height == widgetMaxHeight && restored.widgets[0].opacity == 50,
             "bounded imported settings");
     require(restored.widgets[0].theme == L"flip-noir" && restored.widgets[0].zone.empty() &&
                 restored.widgets[0].dateFormat == L"weekday-month",

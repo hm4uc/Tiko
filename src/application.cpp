@@ -1,4 +1,5 @@
 #include "application.h"
+#include "platform/desktop.h"
 #include "platform/dpi.h"
 #include "platform/settings.h"
 #include "presentation/manager_window.h"
@@ -34,6 +35,8 @@ bool Application::initialize(HINSTANCE inst, bool background, bool portable, con
         return false;
     }
     path = config.empty() ? settingsPath(portable) : config;
+    if (config.empty())
+        syncStartupIfEnabled(path);
     std::wstring error;
     writable_ = loadSettings(path, settings, error);
     if (!writable_)
@@ -68,8 +71,15 @@ bool Application::initialize(HINSTANCE inst, bool background, bool portable, con
             window->create();
             windows.push_back(std::move(window));
         }
+        syncTickTimer();
     }
-    save();
+    bool allAttached = true;
+    for (const auto &w : windows)
+        allAttached &= w->attachedToDesktop();
+    if (!trayReady_ || !allAttached || background) {
+        startupRetries_ = 20;
+        SetTimer(controller, 3, 1500, nullptr);
+    }
     if (!background)
         showManager();
     return true;
@@ -163,11 +173,10 @@ void Application::recover() {
         w.locked = false;
         restoreVisiblePosition(w);
     }
-    rebuild();
+    rebuild(true);
     showManager();
 }
-void Application::save(bool report) {
-    KillTimer(controller, 2);
+void Application::syncTickTimer() {
     bool active = false;
     for (const auto &w : settings.widgets)
         active |= w.mode != Mode::Clock && w.timer.running;
@@ -177,28 +186,34 @@ void Application::save(bool report) {
         SetTimer(controller, 1, 1000, nullptr);
     else
         KillTimer(controller, 1);
+}
+void Application::save(bool report) {
+    KillTimer(controller, 2);
+    syncTickTimer();
     if (!writable_)
         return;
     std::wstring error;
     if (!saveSettings(path, settings, error) && report)
         MessageBoxW(manager ? manager->hwnd : nullptr, error.c_str(), L"Tiko", MB_ICONERROR);
 }
-void Application::rebuild() {
+void Application::rebuild(bool persist) {
     windows.clear();
-    for (auto &w : settings.widgets) {
-        restoreVisiblePosition(w);
+    for (const auto &w : settings.widgets) {
         auto window = std::make_unique<WidgetWindow>(*this, w.id);
         window->create();
         windows.push_back(std::move(window));
     }
-    save();
+    if (persist)
+        save();
+    else
+        syncTickTimer();
     if (manager)
         manager->refresh();
 }
 void Application::applyImportedSettings(Settings candidate) {
     settings = std::move(candidate);
     writable_ = true;
-    rebuild();
+    rebuild(true);
 }
 void Application::notify(const std::wstring &title, const std::wstring &body, int alarmId) {
     if (alarmId)
@@ -252,7 +267,7 @@ void Application::tick() {
     if (manager && IsWindowVisible(manager->hwnd) && (manager->page == 2 || changed))
         manager->refresh(false);
 }
-void Application::tray(bool add) {
+bool Application::tray(bool add) {
     NOTIFYICONDATAW data{sizeof(data)};
     data.hWnd = controller;
     data.uID = 1;
@@ -260,10 +275,27 @@ void Application::tray(bool add) {
     data.hIcon = icons.get(instance, MulDiv(16, systemDpi(), 96));
     data.uCallbackMessage = WM_APP + 1;
     wcscpy_s(data.szTip, L"Tiko · Ctrl+Alt+T");
-    if (!add)
-        Shell_NotifyIconW(NIM_DELETE, &data);
-    else if (!Shell_NotifyIconW(NIM_MODIFY, &data))
-        Shell_NotifyIconW(NIM_ADD, &data);
+    if (!add) {
+        trayReady_ = false;
+        return Shell_NotifyIconW(NIM_DELETE, &data) != FALSE;
+    }
+    trayReady_ = Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE || Shell_NotifyIconW(NIM_ADD, &data) != FALSE;
+    return trayReady_;
+}
+void Application::reconcileShell() {
+    if (!trayReady_)
+        tray(true);
+    HWND host = desktopHost();
+    bool allAttached = true;
+    for (auto &w : windows) {
+        if (!w->attachedToDesktop()) {
+            if (host)
+                w->apply();
+            allAttached &= w->attachedToDesktop();
+        }
+    }
+    if ((trayReady_ && allAttached) || --startupRetries_ <= 0)
+        KillTimer(controller, 3);
 }
 void Application::trayMenu() {
     HMENU m = CreatePopupMenu();
@@ -303,6 +335,7 @@ void Application::shutdown() {
     if (exiting_)
         return;
     exiting_ = true;
+    KillTimer(controller, 3);
     save(true);
     UnregisterHotKey(controller, 1);
     UnregisterHotKey(controller, 2);
@@ -320,7 +353,7 @@ LRESULT CALLBACK Application::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         return DefWindowProcW(hwnd, msg, wp, lp);
     if (msg == self->taskbarCreated_ && self->taskbarCreated_ != 0) {
         self->tray(true);
-        self->rebuild();
+        self->rebuild(false);
         return 0;
     }
     switch (msg) {
@@ -361,6 +394,8 @@ LRESULT CALLBACK Application::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             self->tick();
         if (wp == 2)
             self->save();
+        if (wp == 3)
+            self->reconcileShell();
         if (wp == 99)
             self->shutdown();
         return 0;
@@ -378,16 +413,23 @@ LRESULT CALLBACK Application::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             self->shutdown();
         return 0;
     case WM_TIMECHANGE:
-    case WM_POWERBROADCAST:
+    case WM_POWERBROADCAST: {
         self->tick();
+        bool allAttached = true;
         for (auto &w : self->windows) {
             w->render();
             w->schedule();
+            allAttached &= w->attachedToDesktop();
+        }
+        if (!self->trayReady_ || !allAttached) {
+            self->startupRetries_ = std::max(self->startupRetries_, 2);
+            SetTimer(hwnd, 3, 1500, nullptr);
         }
         break;
+    }
     case WM_DISPLAYCHANGE:
         self->tray(true);
-        self->rebuild();
+        self->rebuild(false);
         return 0;
     case WM_SETTINGCHANGE:
         self->tray(true);

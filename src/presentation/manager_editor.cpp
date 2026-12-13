@@ -1,4 +1,3 @@
-#include "../../third_party/desktop-clock/world_clock.h"
 #include "../application.h"
 #include "../platform/settings.h"
 #include "manager_window.h"
@@ -10,14 +9,6 @@
 
 namespace tiko {
 namespace {
-const std::vector<TimeZoneEntry> &zones() {
-    static const std::vector<TimeZoneEntry> entries = [] {
-        TimeZoneEntry all[256]{};
-        int n = EnumerateTimeZones(all, 256);
-        return std::vector<TimeZoneEntry>(all, all + n);
-    }();
-    return entries;
-}
 void selectCombo(HWND c, int value) {
     SendMessageW(c, CB_SETCURSEL, value, 0);
 }
@@ -143,10 +134,11 @@ void ManagerWindow::layoutControls() {
                       {right, y + 211, rw, 22});
                 auto zone = combo(102, {right, y + 237, rw, 280});
                 item(zone, tr(L"Giờ hệ thống", L"Windows local time"));
+                const auto &zones = availableTimeZones();
                 int zi = 0;
-                for (size_t i = 0; i < zones().size(); ++i) {
-                    item(zone, zones()[i].displayName);
-                    if (w->zone == zones()[i].keyName)
+                for (size_t i = 0; i < zones.size(); ++i) {
+                    item(zone, zones[i].displayName);
+                    if (w->zone == zones[i].key)
                         zi = static_cast<int>(i + 1);
                 }
                 selectCombo(zone, zi);
@@ -171,9 +163,17 @@ void ManagerWindow::layoutControls() {
                         dfi = static_cast<int>(i);
                 }
                 selectCombo(df, dfi);
-                label(tr(L"Độ rõ: 50–255", L"Opacity: 50–255"), {right, y + 485, rw, 22});
+                const float opW = 88.f;
+                const float dimW = (rw - opW - 16.f) / 2.f;
+                label(tr(L"Độ rõ (50–255)", L"Opacity (50–255)"), {right, y + 485, opW, 22});
                 control(L"EDIT", std::to_wstring(w->opacity), ES_NUMBER | ES_AUTOHSCROLL, 120,
-                        {right, y + 513, 90, 30});
+                        {right, y + 513, opW, 30});
+                label(tr(L"Rộng (px)", L"Width (px)"), {right + opW + 8, y + 485, dimW, 22});
+                control(L"EDIT", std::to_wstring(w->width), ES_NUMBER | ES_AUTOHSCROLL, 121,
+                        {right + opW + 8, y + 513, dimW, 30});
+                label(tr(L"Cao (px)", L"Height (px)"), {right + opW + 16 + dimW, y + 485, dimW, 22});
+                control(L"EDIT", std::to_wstring(w->height), ES_NUMBER | ES_AUTOHSCROLL, 122,
+                        {right + opW + 16 + dimW, y + 513, dimW, 30});
                 control(L"BUTTON", tr(L"Màu nhấn…", L"Accent color…"), BS_PUSHBUTTON, 140,
                         {right, y + 559, half, 33});
                 control(L"BUTTON", tr(L"Font chữ…", L"Typeface…"), BS_PUSHBUTTON, 141,
@@ -291,16 +291,36 @@ bool ManagerWindow::applyEditor() {
                         L"Tiko", MB_ICONINFORMATION);
             return false;
         }
+        auto parseDim = [&](int id, int minVal, int maxVal) -> int {
+            auto s = textOf(id);
+            wchar_t *dimEnd = nullptr;
+            long v = wcstol(s.c_str(), &dimEnd, 10);
+            return s.empty() || *dimEnd || v < minVal || v > maxVal ? -1 : static_cast<int>(v);
+        };
+        int newWidth = parseDim(121, widgetMinWidth, widgetMaxWidth);
+        int newHeight = parseDim(122, widgetMinHeight, widgetMaxHeight);
+        if (newWidth < 0 || newHeight < 0) {
+            MessageBoxW(
+                hwnd,
+                tr(L"Kích thước hợp lệ: Rộng 160–7680 px, Cao 100–4320 px.",
+                   L"Valid size: Width 160–7680 px, Height 100–4320 px.")
+                    .c_str(),
+                L"Tiko", MB_ICONINFORMATION);
+            return false;
+        }
         int ti = comboValue(hwnd, 101);
         if (ti >= 0 && ti < static_cast<int>(themes().size()))
             w->theme = themes()[ti].id;
         int zi = comboValue(hwnd, 102);
-        w->zone = zi > 0 && zi <= static_cast<int>(zones().size()) ? zones()[zi - 1].keyName : L"";
+        const auto &zones = availableTimeZones();
+        w->zone = zi > 0 && zi <= static_cast<int>(zones.size()) ? zones[zi - 1].key : L"";
         w->label = textOf(103);
         int dfi = comboValue(hwnd, 104);
         if (dfi >= 0 && dfi < static_cast<int>(dateFormats().size()))
             w->dateFormat = dateFormats()[dfi].id;
         w->opacity = static_cast<int>(n);
+        w->width = newWidth;
+        w->height = newHeight;
         w->seconds = checked(hwnd, 110);
         w->date = checked(hwnd, 111);
         w->hour12 = checked(hwnd, 112);

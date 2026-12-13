@@ -1,24 +1,11 @@
 #include "widget_window.h"
 #include "../application.h"
+#include "../platform/desktop.h"
 #include "../platform/settings.h"
 #include "manager_window.h"
 #include <windowsx.h>
 
 namespace tiko {
-namespace {
-BOOL CALLBACK findDesktopHost(HWND hwnd, LPARAM data) {
-    if (FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr)) {
-        *reinterpret_cast<HWND *>(data) = hwnd;
-        return FALSE;
-    }
-    return TRUE;
-}
-HWND desktopHost() {
-    HWND host = nullptr;
-    EnumWindows(findDesktopHost, reinterpret_cast<LPARAM>(&host));
-    return host;
-}
-} // namespace
 WidgetWindow::WidgetWindow(Application &app, int widgetId)
     : id(widgetId), app_(app), flipRenderer_(app.graphics) {}
 WidgetWindow::~WidgetWindow() {
@@ -57,13 +44,27 @@ void WidgetWindow::create() {
     cls.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     cls.style = CS_DBLCLKS;
     RegisterClassExW(&cls);
+    const RECT bounds = visibleWidgetRect(*w);
+    applying_ = true;
     hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"Tiko.Widget", L"Tiko clock",
-                           WS_POPUP, w->x, w->y, w->width, w->height, w->topmost ? nullptr : desktopHost(),
-                           nullptr, app_.instance, this);
+                           WS_POPUP, bounds.left, bounds.top, bounds.right - bounds.left,
+                           bounds.bottom - bounds.top, w->topmost ? nullptr : desktopHost(), nullptr,
+                           app_.instance, this);
     apply();
+    applying_ = true;
     ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+    applying_ = false;
     schedule();
     render();
+}
+bool WidgetWindow::attachedToDesktop() const {
+    const auto *w = app_.widget(id);
+    if (!w || !hwnd)
+        return false;
+    if (w->topmost)
+        return true;
+    HWND host = desktopHost();
+    return host != nullptr && GetWindow(hwnd, GW_OWNER) == host;
 }
 void WidgetWindow::apply() {
     auto *w = app_.widget(id);
@@ -87,8 +88,11 @@ void WidgetWindow::apply() {
     else
         ex &= ~static_cast<LONG_PTR>(WS_EX_TRANSPARENT);
     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
-    SetWindowPos(hwnd, w->topmost ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    RECT current{};
+    GetWindowRect(hwnd, &current);
+    const bool resized = (current.right - current.left) != w->width || (current.bottom - current.top) != w->height;
+    SetWindowPos(hwnd, w->topmost ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, w->width, w->height,
+                 SWP_NOMOVE | SWP_NOACTIVATE | (resized ? 0 : SWP_NOSIZE));
     applying_ = false;
     schedule();
     render();
@@ -350,9 +354,11 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         break;
     case WM_DISPLAYCHANGE:
         if (w) {
-            restoreVisiblePosition(*w);
-            POINT p{w->x, w->y};
-            SetWindowPos(hwnd, nullptr, p.x, p.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            const RECT bounds = visibleWidgetRect(*w);
+            self->applying_ = true;
+            SetWindowPos(hwnd, nullptr, bounds.left, bounds.top, bounds.right - bounds.left,
+                         bounds.bottom - bounds.top, SWP_NOZORDER | SWP_NOACTIVATE);
+            self->applying_ = false;
         }
         break;
     case WM_NCHITTEST: {
@@ -406,8 +412,8 @@ LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         return 0;
     case WM_GETMINMAXINFO: {
         auto *info = reinterpret_cast<MINMAXINFO *>(lp);
-        info->ptMinTrackSize = {160, 100};
-        info->ptMaxTrackSize = {2400, 1600};
+        info->ptMinTrackSize = {widgetMinWidth, widgetMinHeight};
+        info->ptMaxTrackSize = {widgetMaxWidth, widgetMaxHeight};
         return 0;
     }
     case WM_DPICHANGED: {

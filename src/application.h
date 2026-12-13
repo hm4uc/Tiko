@@ -29,12 +29,12 @@ class Application {
     void viewDesktop();
     void recover();
     void save(bool report = false);
-    void rebuild();
+    void rebuild(bool persist = false);
     void applyImportedSettings(Settings candidate);
     void notify(const std::wstring &title, const std::wstring &body, int alarmId = 0);
     void snooze();
     void tick();
-    void tray(bool add);
+    bool tray(bool add);
     void trayMenu();
     void shutdown();
     std::wstring tr(const wchar_t *vi, const wchar_t *en) const {
@@ -44,8 +44,10 @@ class Application {
   private:
     HANDLE mutex_ = nullptr;
     UINT taskbarCreated_ = 0;
-    int recentAlarm_ = 0;
-    bool exiting_ = false, writable_ = true;
+    int recentAlarm_ = 0, startupRetries_ = 0;
+    bool exiting_ = false, writable_ = true, trayReady_ = false;
+    void syncTickTimer();
+    void reconcileShell();
     static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);
 };
 } // namespace tiko

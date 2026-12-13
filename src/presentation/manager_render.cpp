@@ -2,6 +2,7 @@
 #include "../platform/settings.h"
 #include "brand.h"
 #include "manager_window.h"
+#include "nav_icons.h"
 #include <cmath>
 #include <cwctype>
 
@@ -41,7 +42,6 @@ void ManagerWindow::render() {
     }
     const wchar_t *viNav[] = {L"Thư viện", L"Widget của tôi", L"Tập trung", L"Báo thức", L"Cài đặt"};
     const wchar_t *enNav[] = {L"Discover", L"My widgets", L"Focus & timers", L"Alarms", L"Settings"};
-    const wchar_t *symbols[] = {L"◫", L"▣", L"◷", L"♧", L"⚙"};
     for (int i = 0; i < 5; ++i) {
         Rect r{12, 112.f + i * 49, sidebar - 24, 41};
         int hitIndex = static_cast<int>(hits_.size());
@@ -49,8 +49,7 @@ void ManagerWindow::render() {
             c.fill(r, dark ? 0x263323 : 0xD8E5C9, 8);
         else if (hover_ == hitIndex)
             c.fill(r, panel, 8);
-        c.text(symbols[i], {24, r.y, 28, 41}, 22, page == i ? dark ? 0xB6F36A : 0x466834 : muted, false,
-               DWRITE_TEXT_ALIGNMENT_CENTER);
+        drawNavIcon(c, {28, r.y + 10.5f, 20, 20}, i, page == i ? (dark ? 0xB6F36A : 0x466834) : muted);
         if (sidebar > 100)
             c.text(tr(viNav[i], enNav[i]), {63, r.y, sidebar - 73, 41}, 12, page == i ? fg : muted,
                    page == i);
@@ -157,8 +156,10 @@ void ManagerWindow::render() {
             c.text(themes()[i].light ? tr(L"Sáng", L"Light") : tr(L"Tối", L"Dark"),
                    {x + 15, y + ch - 23, cw - 40, 16}, 9, muted);
             c.circle(x + cw - 23, y + ch - 28, 10, i == selectedTheme ? 0xB6F36A : line);
-            c.text(i == selectedTheme ? L"✓" : L"+", {x + cw - 34, y + ch - 41, 23, 26}, 13,
-                   i == selectedTheme ? 0x213218 : muted, true, DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (i == selectedTheme)
+                drawCheckMark(c, {x + cw - 29, y + ch - 34, 12, 12}, 0x213218);
+            else
+                drawPlusMark(c, {x + cw - 29, y + ch - 34, 12, 12}, muted);
             if (i == selectedTheme)
                 c.stroke({x, y, cw, ch}, dark ? 0xB6F36A : 0x809C61, 12, 1.5f);
             Rect hit{x, std::max(layout.viewportTop(page), y), cw,

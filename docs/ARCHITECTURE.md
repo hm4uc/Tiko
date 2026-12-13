@@ -22,11 +22,13 @@ flowchart LR
 | --- | --- |
 | `src/domain/model.*` | Model cấu hình, catalog ID ổn định, máy trạng thái timer/Pomodoro, định dạng khoảng thời gian, chữ Word Clock, quy tắc báo thức |
 | `src/domain/flip_clock.h` | Timeline lật dùng chung cho giờ/phút/giây; nhận snapshot thời gian và monotonic tick, bỏ qua nhảy giờ/resume |
-| `src/platform/settings.*` | INI Unicode và kiểm tra dữ liệu; save nguyên tử; Windows timezone, startup và khôi phục vị trí qua danh sách màn hình thật |
-| `src/application.*` | Composition, vòng đời widget, single instance, tray, hotkey, phát thông báo và điều phối tick |
-| `src/presentation/drawing.*` | Vector renderer dùng chung cho preview và widget, cache định dạng chữ, hệ tọa độ thiết kế cố định |
+| `src/platform/settings.*` | INI Unicode và kiểm tra dữ liệu; save nguyên tử; Windows timezone, tự đồng bộ đường dẫn startup và khôi phục vị trí qua danh sách màn hình thật |
+| `src/platform/desktop.h`, `icons.h` | Adapter desktop Explorer (`desktopHost`), tính vùng hiển thị không ghi đè tọa độ đã lưu (`visibleWidgetRect`), cache icon theo DPI |
+| `src/application.*` | Composition, vòng đời widget, single instance, tray, hotkey, hòa giải shell khi khởi động sớm, phát thông báo và điều phối tick |
+| `src/presentation/drawing.*` | Vector renderer dùng chung cho preview và widget, cache định dạng chữ, nét bo tròn dùng chung, hệ tọa độ thiết kế cố định |
+| `src/presentation/nav_icons.h` | Bộ icon vector Direct2D đồng nhất trên khung `24×24` cho thanh điều hướng Studio |
 | `src/presentation/flip_renderer.*` | Ba thẻ đồng đều khi có giây; cache hai mặt số mỗi thẻ, chiếu phối cảnh lá lật và bóng đổ bằng Direct2D 1.0 |
-| `src/presentation/widget_window.*` | Layered window alpha theo pixel, sự kiện chuột/DPI, lịch vẽ lại, adapter desktop Explorer |
+| `src/presentation/widget_window.*` | Layered window alpha theo pixel, sự kiện chuột/DPI, lịch vẽ lại, gắn kết desktop owner |
 | `src/presentation/manager_*` | Bố cục studio responsive, form native, điều hướng và chỉnh sửa |
 | `src/presentation/layout.h` | Geometry dùng chung cho renderer, form và vùng bấm; breakpoint, một/hai cột và footer cố định |
 | `third_party/desktop-clock` | Các module upstream được cố định revision, đầy đủ giấy phép và nhật ký sửa |
