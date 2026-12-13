@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a reproducible problem with Tiko
+title: "[Bug] "
+body:
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Include the expected behavior and what you observed instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Tiko…"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tiko build or commit
+      placeholder: "0.1.0, artifact run or commit hash"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      description: Run winver to find the build number.
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Tiko executable architecture
+      options:
+        - x64
+        - x86
+        - ARM64
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: monitors
+    attributes:
+      label: Monitors and display scaling
+      placeholder: "Two monitors, 125% and 150%; widget is on the left monitor."
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or minimal configuration
+      description: Optional. Review attachments for personal content before posting.

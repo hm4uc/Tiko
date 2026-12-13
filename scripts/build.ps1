@@ -55,7 +55,7 @@ foreach ($target in $targets) {
         $bundle=Join-Path $projectRoot ('dist\tiko-0.1.0-windows-'+$target)
         New-Item -ItemType Directory -Path $bundle,(Join-Path $bundle 'licenses') -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $output 'Tiko.exe') -Destination $bundle
-        foreach ($name in @('README.md','LICENSE','THIRD_PARTY_NOTICES.md')) { Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination $bundle }
+        foreach ($name in @('README.md','README.vi.md','LICENSE','THIRD_PARTY_NOTICES.md')) { Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination $bundle }
         Copy-Item -LiteralPath (Join-Path $projectRoot 'third_party\desktop-clock\LICENSE') -Destination (Join-Path $bundle 'licenses\desktop-clock.txt')
         # Include notices for statically linked llvm-mingw runtime libraries.
         Get-ChildItem -LiteralPath $Toolchain -Filter '*LICENSE*' -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $bundle ('licenses\'+$_.Name)) }
