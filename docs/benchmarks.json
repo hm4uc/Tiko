@@ -1,0 +1,40 @@
+﻿{
+    "Platform":  "Windows 11 Home x64 10.0.26300",
+    "Cpu":  "AMD Ryzen 7 5800H",
+    "Measurements":  [
+                         {
+                             "Timestamp":  "2026-12-13T18:15:33.2057408+07:00",
+                             "LogicalProcessors":  16,
+                             "ExecutableBytes":  507904,
+                             "ExecutableSha256":  "6877fe2bedfa19be8f506ab763340699cdf2704098e8e8a51ab65e18965027a1",
+                             "Widgets":  1,
+                             "ShowSeconds":  false,
+                             "ElapsedSeconds":  60.876,
+                             "CpuSeconds":  0,
+                             "CpuPercentOneCore":  0,
+                             "CpuPercentMachine":  0,
+                             "AverageWorkingSetMiB":  25.166,
+                             "PeakWorkingSetMiB":  25.188,
+                             "AveragePrivateMiB":  8.77,
+                             "HandlesStart":  217,
+                             "HandlesEnd":  216
+                         },
+                         {
+                             "Timestamp":  "2026-12-13T18:16:06.0073412+07:00",
+                             "LogicalProcessors":  16,
+                             "ExecutableBytes":  507904,
+                             "ExecutableSha256":  "6877fe2bedfa19be8f506ab763340699cdf2704098e8e8a51ab65e18965027a1",
+                             "Widgets":  6,
+                             "ShowSeconds":  true,
+                             "ElapsedSeconds":  30.405,
+                             "CpuSeconds":  0.34375,
+                             "CpuPercentOneCore":  1.1306,
+                             "CpuPercentMachine":  0.0707,
+                             "AverageWorkingSetMiB":  34.141,
+                             "PeakWorkingSetMiB":  34.902,
+                             "AveragePrivateMiB":  16.592,
+                             "HandlesStart":  222,
+                             "HandlesEnd":  225
+                         }
+                     ]
+}

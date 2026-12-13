@@ -1,0 +1,37 @@
+name: Windows builds
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      GIT_DEFAULT_HASH: sha256
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [x64, x86, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache pinned toolchain
+        uses: actions/cache@v4
+        with:
+          path: ../.tools/llvm-mingw-20261202-ucrt-x86_64
+          key: llvm-mingw-20261202-ucrt-x86_64
+      - name: Prepare portable compiler
+        shell: powershell
+        run: ./scripts/bootstrap.ps1
+      - name: Build, test and package
+        shell: powershell
+        run: ./scripts/build.ps1 -Architecture ${{ matrix.architecture }} -Test -Package
+      - name: Upload portable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiko-windows-${{ matrix.architecture }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error

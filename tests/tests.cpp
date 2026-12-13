@@ -1,0 +1,198 @@
+#include "../src/domain/model.h"
+#include "../src/platform/settings.h"
+#include "../third_party/desktop-clock/window_pos.h"
+#include "../third_party/desktop-clock/world_clock.h"
+#include "../third_party/desktop-clock/world_format.h"
+#include <iostream>
+#include <set>
+
+using namespace tiko;
+static int assertions = 0;
+void require(bool condition, const char *message) {
+    ++assertions;
+    if (!condition) {
+        std::cerr << "FAIL: " << message << "\n";
+        ExitProcess(1);
+    }
+}
+void timerTests() {
+    Timer t;
+    t.duration = t.value = 10000;
+    t.toggle(1000);
+    require(t.read(4500) == 6500, "countdown uses elapsed time");
+    t.toggle(4500);
+    require(t.read(90000) == 6500, "pause freezes remaining time");
+    t.toggle(100000);
+    require(t.read(104000) == 2500, "resume subtracts only active time");
+    require(!t.tick(106499), "countdown does not fire early");
+    require(t.tick(106500), "countdown fires at deadline");
+    require(!t.tick(107000) && !t.running && t.value == 0, "completion is emitted once");
+    t.toggle(108000);
+    require(t.read(108000) == 10000, "restart completed countdown");
+    t.reset(110000);
+    require(!t.running && t.value == 10000, "reset countdown");
+    t.setMode(Mode::Stopwatch, 1000);
+    require(t.read(1000) == 0, "stopwatch starts at zero");
+    t.toggle(2000);
+    t.lap(3500);
+    require(t.laps.size() == 1 && t.laps[0] == 1500, "lap records elapsed time");
+    t.toggle(5000);
+    require(t.read(9000) == 3000, "stopwatch pauses");
+    t.toggle(10000);
+    require(t.read(12000) == 5000, "stopwatch resumes");
+    require(!t.tick(999999999), "stopwatch never completes");
+    t.reset(13000);
+    require(t.laps.empty() && t.value == 0 && !t.running, "stopwatch reset clears laps");
+    t.focusMinutes = 1;
+    t.breakMinutes = 1;
+    t.longBreakMinutes = 2;
+    t.setMode(Mode::Pomodoro, 0);
+    t.toggle(0);
+    require(!t.tick(59999), "Pomodoro waits a full interval");
+    require(t.tick(60000) && t.phase == 1 && t.rounds == 1, "focus transitions to short break");
+    require(t.running && t.duration == 60000, "Pomodoro automatically continues");
+    int64_t now = 60000;
+    for (int i = 0; i < 3; ++i) {
+        now += 60000;
+        require(t.tick(now) && t.phase == 0, "break returns to focus");
+        now += 60000;
+        require(t.tick(now), "focus completion");
+    }
+    require(t.phase == 2 && t.rounds == 4 && t.duration == 120000, "fourth round takes long break");
+    require(t.tick(now + 99999999) && t.phase == 0, "sleep overshoot advances once, without alarm storm");
+    require(!t.tick(now + 99999999), "no duplicate after overshoot");
+    t.toggle(now + 99999999);
+    auto phase = t.phase;
+    t.skip(now + 100000000);
+    require(!t.running && t.phase != phase, "skip respects paused state");
+    require(formatDuration(59999, true) == L"00:01:00", "countdown display rounds up");
+    require(formatDuration(-1) == L"00:00:00", "negative duration clamps");
+    require(formatDuration(360000000) == L"100:00:00", "long stopwatch formatting");
+}
+void catalogTests() {
+    require(themes().size() >= 24, "at least 24 faces");
+    std::set<std::wstring> ids;
+    std::set<int> faces;
+    for (const auto &t : themes()) {
+        require(ids.insert(t.id).second, "stable IDs are unique");
+        faces.insert(static_cast<int>(t.face));
+        require(themeById(t.id).id == t.id, "lookup finds theme");
+    }
+    require(faces.size() >= 10, "ten distinct render families");
+    require(std::wstring(themeById(L"missing").id) == L"flip-noir", "unknown theme safely falls back");
+    for (int h = 0; h < 24; ++h)
+        for (int m = 0; m < 60; ++m) {
+            auto cells = wordCells(h, m);
+            require(cells.size() >= 5, "word face always has a phrase");
+            for (int c : cells)
+                require(c >= 0 && c < 110, "word indexes remain in grid");
+        }
+    auto noon = wordCells(12, 0);
+    require(std::find(noon.begin(), noon.end(), 93) != noon.end(), "noon spells twelve");
+    auto next = wordCells(23, 55);
+    require(std::find(next.begin(), next.end(), 93) != next.end(), "to phrase advances to twelve");
+}
+void alarmTests() {
+    Alarm a;
+    a.hour = 9;
+    a.minute = 15;
+    require(!alarmDue(a, 20261213, 554, 1000), "alarm does not fire early");
+    require(alarmDue(a, 20261213, 555, 1001), "alarm fires at configured minute");
+    require(!alarmDue(a, 20261213, 555, 1002), "alarm fires once per local day");
+    require(alarmDue(a, 20261214, 555, 87401), "daily alarm repeats next day");
+    a.snoozeUntil = 90000;
+    require(!alarmDue(a, 20261214, 600, 89999), "snooze waits");
+    require(alarmDue(a, 20261214, 600, 90001), "snooze fires even after a missed second");
+    require(a.snoozeUntil == 0, "snooze clears after firing");
+    a.daily = false;
+    require(alarmDue(a, 20261215, 555, 172800) && !a.enabled, "one-shot disables itself");
+    require(!alarmDue(a, 20261216, 555, 259200), "one-shot remains disabled");
+}
+void upstreamTests() {
+    ScreenBounds left{-1920, 0, 1920, 1080};
+    require(IsPositionRestorable(-1600, 30, 360, 220, left), "negative monitor origin restores");
+    require(!IsPositionRestorable(200, 30, 360, 220, left), "disconnected display rejects position");
+    require(IsPositionRestorable(-50, -10, 360, 220, {0, 0, 1920, 1080}),
+            "partly offscreen widget can be recovered");
+    wchar_t text[128];
+    FormatWorldEntry(text, 128, L"Tokyo", 0, 30, true, 1);
+    require(std::wstring(text) == L"12:30 AM Tokyo +1", "world formatting and next day");
+    SYSTEMTIME time{};
+    require(GetZoneTime(L"Tokyo Standard Time", &time), "real Windows timezone conversion");
+    require(!GetZoneTime(L"invalid timezone", &time), "unknown zone rejected");
+}
+void persistenceTests() {
+    wchar_t temp[MAX_PATH];
+    GetTempPathW(MAX_PATH, temp);
+    auto path = std::wstring(temp) + L"tiko-unit-" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    Settings source;
+    source.vietnamese = true;
+    source.dark = false;
+    Widget w;
+    w.label = L"Đồng hồ Việt Nam 日本語";
+    w.font = L"Segoe UI";
+    w.theme = L"nixie";
+    w.zone = L"Tokyo Standard Time";
+    w.customAccent = true;
+    w.accent = 0xEFA733;
+    w.opacity = 123;
+    w.clickThrough = true;
+    w.width = 500;
+    w.mode = Mode::Stopwatch;
+    w.timer.setMode(Mode::Stopwatch, GetTickCount64());
+    w.timer.value = 12345;
+    source.widgets.push_back(w);
+    Alarm a;
+    a.label = L"Nghỉ mắt 你好";
+    a.hour = 14;
+    a.minute = 34;
+    a.daily = false;
+    source.alarms.push_back(a);
+    std::wstring error;
+    require(saveSettings(path, source, error), "atomic settings save");
+    Settings restored;
+    require(loadSettings(path, restored, error), "settings reload");
+    require(restored.vietnamese && !restored.dark && restored.widgets.size() == 1, "preferences round trip");
+    const auto &copy = restored.widgets.front();
+    require(copy.label == w.label && copy.zone == w.zone && copy.accent == w.accent,
+            "Unicode and timezone round trip");
+    require(copy.clickThrough && copy.opacity == 123 && copy.width == 500,
+            "appearance and behavior round trip");
+    require(copy.mode == Mode::Stopwatch && copy.timer.value == 12345 && !copy.timer.running,
+            "timer round trip");
+    require(restored.alarms.front().label == a.label && !restored.alarms.front().daily,
+            "alarm Unicode round trip");
+    source.widgets[0].label = L"Updated lần thứ hai";
+    source.widgets[0].opacity = 220;
+    require(saveSettings(path, source, error) && loadSettings(path, restored, error),
+            "repeated atomic replacement succeeds");
+    require(restored.widgets[0].label == source.widgets[0].label && restored.widgets[0].opacity == 220,
+            "second save replaces the first values");
+    WritePrivateProfileStringW(L"Widget0", L"Width", L"99999999", path.c_str());
+    WritePrivateProfileStringW(L"Widget0", L"Opacity", L"-123", path.c_str());
+    WritePrivateProfileStringW(L"Widget0", L"Theme", L"invalid", path.c_str());
+    WritePrivateProfileStringW(L"Widget0", L"Zone", L"invalid", path.c_str());
+    require(loadSettings(path, restored, error), "malformed field handling");
+    require(restored.widgets[0].width == 2400 && restored.widgets[0].opacity == 50,
+            "bounded imported settings");
+    require(restored.widgets[0].theme == L"flip-noir" && restored.widgets[0].zone.empty(),
+            "invalid theme and timezone fallback");
+    WritePrivateProfileStringW(L"Tiko", L"Version", L"99", path.c_str());
+    require(!loadSettings(path, restored, error) && !error.empty(), "unsupported schema rejected");
+    DeleteFileW(path.c_str());
+    DeleteFileW((path + L".tmp").c_str());
+    require(loadSettings(path, restored, error) && restored.widgets.empty(), "missing file yields defaults");
+    require(!saveSettings(L"Z:\\tiko-missing-path\\settings.ini", source, error) && !error.empty(),
+            "save failure is reported");
+}
+int wmain() {
+    timerTests();
+    catalogTests();
+    alarmTests();
+    upstreamTests();
+    persistenceTests();
+    std::cout
+        << "PASS: " << assertions
+        << " assertions (timers, catalog, word phrases, alarms, upstream adapters, Unicode persistence)\n";
+    return 0;
+}

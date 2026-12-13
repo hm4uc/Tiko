@@ -1,0 +1,16 @@
+#pragma once
+#include "../domain/model.h"
+#include <windows.h>
+
+namespace tiko {
+std::wstring settingsPath(bool portable);
+bool loadSettings(const std::wstring &path, Settings &settings, std::wstring &error);
+bool saveSettings(const std::wstring &path, const Settings &settings, std::wstring &error);
+bool startupEnabled();
+bool setStartup(bool enabled, const std::wstring &configuration);
+SYSTEMTIME widgetTime(const Widget &widget);
+std::wstring dateText(const SYSTEMTIME &time, bool vietnamese);
+std::wstring clockText(const SYSTEMTIME &time, bool seconds, bool hour12);
+int64_t unixSeconds();
+void restoreVisiblePosition(Widget &widget);
+} // namespace tiko
