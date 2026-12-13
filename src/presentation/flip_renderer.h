@@ -37,6 +37,7 @@ class FlipRenderer {
     Graphics &graphics_;
     ID2D1RenderTarget *owner_ = nullptr;
     ID2D1SolidColorBrush *shade_ = nullptr;
+    ID2D1PathGeometry *mask_ = nullptr;
     std::array<std::array<Tile, 2>, 3> tiles_{};
     std::wstring font_, theme_;
     UINT pixelWidth_ = 0, pixelHeight_ = 0;

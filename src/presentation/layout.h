@@ -69,10 +69,10 @@ struct StudioLayout {
         e.formBase = e.stacked ? e.previewY + e.previewHeight + 24 - 75 : e.top;
         if (e.stacked && page == 2)
             e.formBase = e.skipY + 36 + 24 - 75;
-        e.duplicateY = e.stacked ? e.formBase + 592 : e.top + 446;
+        e.duplicateY = e.stacked ? e.formBase + 658 : e.top + 446;
         e.recoverY = e.duplicateY + 49;
         e.removeY = e.recoverY + 49;
-        e.extent = (page == 1 ? std::max(e.formBase + 575, e.removeY + 38)
+        e.extent = (page == 1 ? std::max(e.formBase + 641, e.removeY + 38)
                               : std::max(e.formBase + 728, e.skipY + 36)) +
                    scroll + 35;
         return e;

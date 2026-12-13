@@ -16,6 +16,12 @@ struct Theme {
 };
 const std::vector<Theme> &themes();
 const Theme &themeById(const std::wstring &id);
+struct DateFormat {
+    const wchar_t *id;
+    const wchar_t *pattern;
+};
+const std::vector<DateFormat> &dateFormats();
+const DateFormat &dateFormatById(const std::wstring &id);
 enum class Mode { Clock, Countdown, Stopwatch, Pomodoro };
 
 // A timer receives elapsed time from its caller. No OS handles or wall-clock
@@ -39,7 +45,7 @@ struct Timer {
 };
 struct Widget {
     int id = 1;
-    std::wstring theme = L"flip-noir", zone, label, font = L"Segoe UI";
+    std::wstring theme = L"flip-noir", zone, label, font = L"Segoe UI", dateFormat = L"weekday-month";
     int x = 100, y = 100, width = 360, height = 220, opacity = 255;
     bool seconds = false, date = true, hour12 = false;
     bool topmost = false, locked = false, clickThrough = false, transparent = false;

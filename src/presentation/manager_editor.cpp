@@ -161,15 +161,25 @@ void ManagerWindow::layoutControls() {
                       {right + half + 12, y + 349, half, 26});
                 check(116, tr(L"Ẩn nền", L"Transparent background"), w->transparent,
                       {right, y + 381, rw, 26});
-                label(tr(L"Độ rõ: 50–255", L"Opacity: 50–255"), {right, y + 419, rw, 22});
+                label(tr(L"Định dạng ngày", L"Date format"), {right, y + 415, rw, 22});
+                auto df = combo(104, {right, y + 441, rw, 260});
+                const auto sample = widgetTime(*w);
+                int dfi = 0;
+                for (size_t i = 0; i < dateFormats().size(); ++i) {
+                    item(df, dateText(sample, app_.settings.vietnamese, dateFormats()[i].id));
+                    if (w->dateFormat == dateFormats()[i].id)
+                        dfi = static_cast<int>(i);
+                }
+                selectCombo(df, dfi);
+                label(tr(L"Độ rõ: 50–255", L"Opacity: 50–255"), {right, y + 485, rw, 22});
                 control(L"EDIT", std::to_wstring(w->opacity), ES_NUMBER | ES_AUTOHSCROLL, 120,
-                        {right, y + 447, 90, 30});
+                        {right, y + 513, 90, 30});
                 control(L"BUTTON", tr(L"Màu nhấn…", L"Accent color…"), BS_PUSHBUTTON, 140,
-                        {right, y + 493, half, 33});
+                        {right, y + 559, half, 33});
                 control(L"BUTTON", tr(L"Font chữ…", L"Typeface…"), BS_PUSHBUTTON, 141,
-                        {right + half + 12, y + 493, half, 33});
+                        {right + half + 12, y + 559, half, 33});
                 control(L"BUTTON", tr(L"Đặt lại màu & font", L"Reset color & typeface"), BS_PUSHBUTTON, 142,
-                        {right, y + 538, rw, 31});
+                        {right, y + 604, rw, 31});
             } else {
                 label(tr(L"Chế độ", L"Timer mode"), {right, y + 75, rw, 23});
                 auto mode = combo(105, {right, y + 103, rw, 190});
@@ -287,6 +297,9 @@ bool ManagerWindow::applyEditor() {
         int zi = comboValue(hwnd, 102);
         w->zone = zi > 0 && zi <= static_cast<int>(zones().size()) ? zones()[zi - 1].keyName : L"";
         w->label = textOf(103);
+        int dfi = comboValue(hwnd, 104);
+        if (dfi >= 0 && dfi < static_cast<int>(dateFormats().size()))
+            w->dateFormat = dateFormats()[dfi].id;
         w->opacity = static_cast<int>(n);
         w->seconds = checked(hwnd, 110);
         w->date = checked(hwnd, 111);

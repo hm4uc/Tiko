@@ -95,6 +95,7 @@ bool loadSettings(const std::wstring &path, Settings &out, std::wstring &error) 
         }
         w.label = get(path, section, L"Label");
         w.font = get(path, section, L"Font", L"Segoe UI");
+        w.dateFormat = dateFormatById(get(path, section, L"DateFormat", L"weekday-month")).id;
         w.x = static_cast<int>(number(path, section, L"X", 100, -100000, 100000));
         w.y = static_cast<int>(number(path, section, L"Y", 100, -100000, 100000));
         w.width = static_cast<int>(number(path, section, L"Width", 360, 160, 2400));
@@ -181,6 +182,7 @@ bool saveSettings(const std::wstring &path, const Settings &s, std::wstring &err
         put(sec, L"Zone", w.zone);
         put(sec, L"Label", w.label);
         put(sec, L"Font", w.font);
+        put(sec, L"DateFormat", w.dateFormat);
         num(sec, L"X", w.x);
         num(sec, L"Y", w.y);
         num(sec, L"Width", w.width);
@@ -277,9 +279,10 @@ std::wstring clockText(const SYSTEMTIME &t, bool seconds, bool hour12) {
         swprintf(out, 64, L"%02d:%02d", h, t.wMinute);
     return out;
 }
-std::wstring dateText(const SYSTEMTIME &t, bool vi) {
+std::wstring dateText(const SYSTEMTIME &t, bool vi, const std::wstring &formatId) {
     wchar_t out[128]{};
-    if (!GetDateFormatEx(vi ? L"vi-VN" : L"en-US", 0, &t, L"dddd, dd MMMM", out, 128, nullptr))
+    const auto &fmt = dateFormatById(formatId);
+    if (!GetDateFormatEx(vi ? L"vi-VN" : L"en-US", 0, &t, fmt.pattern, out, 128, nullptr))
         return L"";
     return out;
 }

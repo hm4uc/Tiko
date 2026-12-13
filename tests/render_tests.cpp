@@ -13,27 +13,59 @@ bool validPixels(const uint32_t *image, int count) {
     }
     return true;
 }
-void writeSheet(const std::vector<uint32_t> &pixels) {
+void writeBmp(const wchar_t *path, int width, int height, const uint32_t *pixels) {
     BITMAPFILEHEADER file{};
     BITMAPINFOHEADER info{};
     info.biSize = sizeof(info);
-    info.biWidth = 1440;
-    info.biHeight = -440;
+    info.biWidth = width;
+    info.biHeight = -height;
     info.biPlanes = 1;
     info.biBitCount = 32;
-    info.biSizeImage = static_cast<DWORD>(pixels.size() * sizeof(uint32_t));
+    info.biSizeImage = static_cast<DWORD>(width * height * sizeof(uint32_t));
     file.bfType = 0x4D42;
     file.bfOffBits = sizeof(file) + sizeof(info);
     file.bfSize = file.bfOffBits + info.biSizeImage;
-    HANDLE output =
-        CreateFileW(L"build/flip-frames.bmp", GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    HANDLE output = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (output != INVALID_HANDLE_VALUE) {
         DWORD written;
         WriteFile(output, &file, sizeof(file), &written, nullptr);
         WriteFile(output, &info, sizeof(info), &written, nullptr);
-        WriteFile(output, pixels.data(), info.biSizeImage, &written, nullptr);
+        WriteFile(output, pixels, info.biSizeImage, &written, nullptr);
         CloseHandle(output);
     }
+}
+void writeSheet(const std::vector<uint32_t> &pixels) {
+    writeBmp(L"build/flip-frames.bmp", 1440, 440, pixels.data());
+}
+bool verifyFlipTransparentCutouts(const uint32_t *pixels, int width, const FlipLayout &layout, int slot,
+                                  bool checkSlit, bool checkOutside, bool checkNotches, int yStart,
+                                  int yEnd) {
+    auto alphaAt = [&](int x, int y) { return pixels[y * width + x] >> 24; };
+    const int cardX = static_cast<int>(layout.x[slot]);
+    const int cardW = static_cast<int>(layout.width);
+    if (checkSlit) {
+        for (int y = 102; y <= 103; ++y)
+            for (int x = cardX + 4; x <= cardX + cardW - 4; ++x)
+                if (alphaAt(x, y) != 0) {
+                    std::cerr << "Transparent flip hinge slit is not empty\n";
+                    return false;
+                }
+    }
+    if (checkOutside) {
+        for (int y = yStart; y <= yEnd; ++y)
+            if (alphaAt(cardX - 1, y) != 0 || alphaAt(cardX + cardW, y) != 0) {
+                std::cerr << "Flip card/shadow leaked outside card edges\n";
+                return false;
+            }
+    }
+    if (checkNotches) {
+        for (int y = 102; y <= 103; ++y)
+            if (alphaAt(cardX + 1, y) != 0 || alphaAt(cardX + cardW - 2, y) != 0) {
+                std::cerr << "Transparent flip side notch is not empty\n";
+                return false;
+            }
+    }
+    return true;
 }
 bool flipScenarios(Graphics &graphics, ID2D1DCRenderTarget *target, HDC dc, SIZE size, uint32_t *pixels,
                    int &passed) {
@@ -106,6 +138,18 @@ bool flipScenarios(Graphics &graphics, ID2D1DCRenderTarget *target, HDC dc, SIZE
                                         }
                             }
                         }
+                        if (size.cx == 360 && size.cy == 220 && transparent) {
+                            const FlipLayout layout(seconds);
+                            for (int slot = 0; slot < layout.count; ++slot) {
+                                const bool moving = (mask & (1u << slot)) != 0;
+                                const bool rest = !moving || p == 0 || p == 1;
+                                const int yStart = rest ? 102 : (p <= .49f ? 104 : 108);
+                                const bool checkOutside = rest || p <= .49f;
+                                if (!verifyFlipTransparentCutouts(pixels, size.cx, layout, slot, rest,
+                                                                  checkOutside, rest, yStart, 112))
+                                    return false;
+                            }
+                        }
                         if (size.cx == 360 && size.cy == 220 && seconds && !transparent && mask == 7 &&
                             std::wstring(theme.id) == L"flip-noir") {
                             for (int y = 0; y < 220; ++y)
@@ -118,8 +162,80 @@ bool flipScenarios(Graphics &graphics, ID2D1DCRenderTarget *target, HDC dc, SIZE
                     }
                 }
     }
-    if (size.cx == 360 && size.cy == 220)
+    if (size.cx == 360 && size.cy == 220) {
         writeSheet(sheet);
+        // Verify static transparent flip cutouts, opaque flip cutout color, and Alpine transparent/rounded
+        // corner clipping.
+        for (const auto &theme : themes()) {
+            if (theme.face != Face::Flip)
+                continue;
+            for (bool seconds : {false, true}) {
+                for (bool transparent : {false, true}) {
+                    Widget widget;
+                    widget.seconds = seconds;
+                    widget.transparent = transparent;
+                    RECT bounds{0, 0, size.cx, size.cy};
+                    if (FAILED(target->BindDC(dc, &bounds)))
+                        return false;
+                    target->BeginDraw();
+                    target->Clear(D2D1::ColorF(0, 0.f));
+                    target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                    {
+                        Canvas canvas(graphics, target);
+                        canvas.face({0, 0, 360, 220}, theme, widget, time, true, false);
+                    }
+                    if (FAILED(target->EndDraw()) || !validPixels(pixels, count))
+                        return false;
+                    const FlipLayout layout(seconds);
+                    if (transparent) {
+                        for (int slot = 0; slot < layout.count; ++slot)
+                            if (!verifyFlipTransparentCutouts(pixels, size.cx, layout, slot, true, true, true,
+                                                              102, 112))
+                                return false;
+                        if (seconds && std::wstring(theme.id) == L"flip-ocean")
+                            writeBmp(L"build/flip-transparent.bmp", size.cx, size.cy, pixels);
+                    } else if (std::wstring(theme.id) == L"flip-ocean") {
+                        const int px = static_cast<int>(layout.x[0]) + 20;
+                        const uint32_t c = pixels[103 * size.cx + px];
+                        if ((c >> 24) != 255 || (c & 0xFFFFFFu) != theme.background) {
+                            std::cerr << "Opaque flip hinge cutout did not show theme background\n";
+                            return false;
+                        }
+                    }
+                    ++passed;
+                }
+            }
+        }
+        const auto &alpine = themeById(L"alpine");
+        for (bool transparent : {false, true}) {
+            Widget widget;
+            widget.transparent = transparent;
+            RECT bounds{0, 0, size.cx, size.cy};
+            if (FAILED(target->BindDC(dc, &bounds)))
+                return false;
+            target->BeginDraw();
+            target->Clear(D2D1::ColorF(0, 0.f));
+            target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            {
+                Canvas canvas(graphics, target);
+                canvas.face({0, 0, 360, 220}, alpine, widget, time, true, false);
+            }
+            if (FAILED(target->EndDraw()) || !validPixels(pixels, count))
+                return false;
+            if (transparent) {
+                if ((pixels[195 * size.cx + 10] >> 24) != 0 || (pixels[195 * size.cx + 350] >> 24) != 0) {
+                    std::cerr << "Alpine transparent mode rendered landscape bars\n";
+                    return false;
+                }
+            } else {
+                if ((pixels[218 * size.cx + 1] >> 24) != 0 || (pixels[218 * size.cx + 358] >> 24) != 0) {
+                    std::cerr << "Alpine opaque rounded corners leaked mountain strokes\n";
+                    return false;
+                }
+            }
+            ++passed;
+        }
+    }
     return true;
 }
 } // namespace

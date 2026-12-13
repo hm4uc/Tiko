@@ -118,7 +118,7 @@ void Canvas::face(Rect r, const Theme &source, const Widget &w, const SYSTEMTIME
     uint32_t fg = t.foreground, ac = t.accent;
     auto center = DWRITE_TEXT_ALIGNMENT_CENTER;
     auto timeString = clockText(time, w.seconds, w.hour12);
-    auto date = dateText(time, vi);
+    auto date = dateText(time, vi, w.dateFormat);
     wchar_t h[16], m[16], s[16];
     int hour = w.hour12 ? (time.wHour % 12 == 0 ? 12 : time.wHour % 12) : time.wHour;
     swprintf(h, 16, L"%02d", hour);
@@ -160,14 +160,30 @@ void Canvas::face(Rect r, const Theme &source, const Widget &w, const SYSTEMTIME
         break;
     }
     case Face::Analog: {
-        if (std::wstring(t.id) == L"alpine") {
+        if ((!w.transparent || preview) && std::wstring(t.id) == L"alpine") {
             // Vector landscape, cached by normal window invalidation; no assets/downloads.
+            ID2D1RoundedRectangleGeometry *clip = nullptr;
+            ID2D1Layer *layer = nullptr;
+            bool layered = false;
+            if (g_.factory &&
+                SUCCEEDED(g_.factory->CreateRoundedRectangleGeometry(
+                    D2D1::RoundedRect(D2D1::RectF(0, 0, 360, 220), 18.f, 18.f), &clip)) &&
+                SUCCEEDED(target->CreateLayer(nullptr, &layer))) {
+                target->PushLayer(D2D1::LayerParameters(D2D1::RectF(0, 0, 360, 220), clip), layer);
+                layered = true;
+            }
             for (int i = 0; i < 16; ++i)
                 line(0, 180.f + i * 3, 360, 180.f + i * 3, 0x6D8079, 3, .2f);
             line(0, 201, 83, 137, 0x788B82, 28, .6f);
             line(77, 149, 173, 210, 0x788B82, 28, .6f);
             line(200, 205, 285, 148, 0x6C7F77, 32, .6f);
             line(286, 148, 360, 192, 0x6C7F77, 32, .6f);
+            if (layered)
+                target->PopLayer();
+            if (layer)
+                layer->Release();
+            if (clip)
+                clip->Release();
         }
         circle(180, 108, 89, t.light ? 0xFCFBF7 : 0x222F40, true, 1, .97f);
         for (int i = 0; i < 60; ++i) {

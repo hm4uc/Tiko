@@ -9,7 +9,7 @@ bool saveSettings(const std::wstring &path, const Settings &settings, std::wstri
 bool startupEnabled();
 bool setStartup(bool enabled, const std::wstring &configuration);
 SYSTEMTIME widgetTime(const Widget &widget, int64_t *wallSecond = nullptr);
-std::wstring dateText(const SYSTEMTIME &time, bool vietnamese);
+std::wstring dateText(const SYSTEMTIME &time, bool vietnamese, const std::wstring &formatId = L"weekday-month");
 std::wstring clockText(const SYSTEMTIME &time, bool seconds, bool hour12);
 int64_t unixSeconds();
 void restoreVisiblePosition(Widget &widget);

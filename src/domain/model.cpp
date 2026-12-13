@@ -60,6 +60,21 @@ const Theme &themeById(const std::wstring &id) {
             return theme;
     return themes().front();
 }
+const std::vector<DateFormat> &dateFormats() {
+    static const std::vector<DateFormat> catalog = {
+        {L"weekday-month", L"dddd, dd MMMM"}, {L"weekday-dmy", L"dddd, dd/MM/yyyy"},
+        {L"weekday-full", L"dddd, dd MMMM yyyy"}, {L"short-dm", L"ddd, dd/MM"},
+        {L"short-month", L"ddd, dd MMM"}, {L"dmy", L"dd/MM/yyyy"},
+        {L"mdy", L"MM/dd/yyyy"}, {L"iso", L"yyyy-MM-dd"},
+        {L"dm", L"dd/MM"}};
+    return catalog;
+}
+const DateFormat &dateFormatById(const std::wstring &id) {
+    for (const auto &format : dateFormats())
+        if (id == format.id)
+            return format;
+    return dateFormats().front();
+}
 int64_t Timer::read(int64_t now) const {
     const auto elapsed = running ? std::max<int64_t>(0, now - anchor) : 0;
     return mode == Mode::Stopwatch ? value + elapsed : std::max<int64_t>(0, value - elapsed);

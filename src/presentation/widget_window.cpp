@@ -227,7 +227,7 @@ void WidgetWindow::menu() {
     auto *w = app_.widget(id);
     if (!w)
         return;
-    HMENU menu = CreatePopupMenu(), faces = CreatePopupMenu();
+    HMENU menu = CreatePopupMenu(), faces = CreatePopupMenu(), dateMenu = CreatePopupMenu();
     AppendMenuW(menu, MF_STRING, 1, app_.tr(L"Mở Tiko / Tùy chỉnh", L"Open Tiko / Customize").c_str());
     if (w->mode != Mode::Clock) {
         AppendMenuW(menu, MF_STRING, 2,
@@ -245,6 +245,12 @@ void WidgetWindow::menu() {
                     themes()[i].name);
     AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(faces),
                 app_.tr(L"Mẫu đồng hồ", L"Clock face").c_str());
+    const auto sample = widgetTime(*w);
+    for (size_t i = 0; i < dateFormats().size(); ++i)
+        AppendMenuW(dateMenu, MF_STRING | (w->dateFormat == dateFormats()[i].id ? MF_CHECKED : 0),
+                    300 + i, dateText(sample, app_.settings.vietnamese, dateFormats()[i].id).c_str());
+    AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(dateMenu),
+                app_.tr(L"Định dạng ngày", L"Date format").c_str());
     AppendMenuW(menu, MF_STRING | (w->topmost ? MF_CHECKED : 0), 4,
                 app_.tr(L"Luôn ở trên cùng", L"Always on top").c_str());
     AppendMenuW(menu, MF_STRING | (w->locked ? MF_CHECKED : 0), 5,
@@ -295,6 +301,10 @@ void WidgetWindow::menu() {
         w->timer.skip(GetTickCount64());
     if (result >= 100 && result < 100 + static_cast<int>(themes().size()))
         w->theme = themes()[result - 100].id;
+    if (result >= 300 && result < 300 + static_cast<int>(dateFormats().size())) {
+        w->dateFormat = dateFormats()[result - 300].id;
+        w->date = true;
+    }
     app_.updateWidget(id);
 }
 LRESULT CALLBACK WidgetWindow::procedure(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {

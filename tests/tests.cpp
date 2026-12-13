@@ -93,6 +93,26 @@ void catalogTests() {
     require(std::find(noon.begin(), noon.end(), 93) != noon.end(), "noon spells twelve");
     auto next = wordCells(23, 55);
     require(std::find(next.begin(), next.end(), 93) != next.end(), "to phrase advances to twelve");
+    require(dateFormats().size() >= 9, "at least 9 date formats");
+    std::set<std::wstring> formatIds;
+    for (const auto &df : dateFormats()) {
+        require(formatIds.insert(df.id).second, "date format IDs are unique");
+        require(std::wstring(dateFormatById(df.id).id) == df.id, "date format lookup finds preset");
+    }
+    require(std::wstring(dateFormatById(L"missing").id) == L"weekday-month",
+            "unknown date format safely falls back");
+    SYSTEMTIME sampleDate{};
+    sampleDate.wYear = 2026;
+    sampleDate.wMonth = 12;
+    sampleDate.wDay = 13;
+    sampleDate.wDayOfWeek = 0;
+    require(dateText(sampleDate, true, L"dmy") == L"13/12/2026", "dmy date format");
+    require(dateText(sampleDate, false, L"mdy") == L"12/13/2026", "mdy date format");
+    require(dateText(sampleDate, true, L"iso") == L"2026-12-13", "iso date format");
+    require(dateText(sampleDate, false, L"dm") == L"13/12", "dm date format");
+    require(!dateText(sampleDate, true, L"weekday-month").empty() &&
+                !dateText(sampleDate, false, L"weekday-month").empty(),
+            "localized weekday-month date format renders");
 }
 void alarmTests() {
     Alarm a;
@@ -133,6 +153,7 @@ void persistenceTests() {
     Widget w;
     w.label = L"Đồng hồ Việt Nam 日本語";
     w.font = L"Segoe UI";
+    w.dateFormat = L"iso";
     w.theme = L"nixie";
     w.zone = L"Tokyo Standard Time";
     w.customAccent = true;
@@ -156,8 +177,9 @@ void persistenceTests() {
     require(loadSettings(path, restored, error), "settings reload");
     require(restored.vietnamese && !restored.dark && restored.widgets.size() == 1, "preferences round trip");
     const auto &copy = restored.widgets.front();
-    require(copy.label == w.label && copy.zone == w.zone && copy.accent == w.accent,
-            "Unicode and timezone round trip");
+    require(copy.label == w.label && copy.zone == w.zone && copy.accent == w.accent &&
+                copy.dateFormat == L"iso",
+            "Unicode, timezone and date format round trip");
     require(copy.clickThrough && copy.opacity == 123 && copy.width == 500,
             "appearance and behavior round trip");
     require(copy.mode == Mode::Stopwatch && copy.timer.value == 12345 && !copy.timer.running,
@@ -174,11 +196,13 @@ void persistenceTests() {
     WritePrivateProfileStringW(L"Widget0", L"Opacity", L"-123", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"Theme", L"invalid", path.c_str());
     WritePrivateProfileStringW(L"Widget0", L"Zone", L"invalid", path.c_str());
+    WritePrivateProfileStringW(L"Widget0", L"DateFormat", L"unknown", path.c_str());
     require(loadSettings(path, restored, error), "malformed field handling");
     require(restored.widgets[0].width == 2400 && restored.widgets[0].opacity == 50,
             "bounded imported settings");
-    require(restored.widgets[0].theme == L"flip-noir" && restored.widgets[0].zone.empty(),
-            "invalid theme and timezone fallback");
+    require(restored.widgets[0].theme == L"flip-noir" && restored.widgets[0].zone.empty() &&
+                restored.widgets[0].dateFormat == L"weekday-month",
+            "invalid theme, timezone and date format fallback");
     WritePrivateProfileStringW(L"Tiko", L"Version", L"99", path.c_str());
     require(!loadSettings(path, restored, error) && !error.empty(), "unsupported schema rejected");
     DeleteFileW(path.c_str());

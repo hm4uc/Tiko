@@ -43,6 +43,9 @@ class Canvas {
     void arc(float x, float y, float radius, float fraction, uint32_t color, float width);
     void face(Rect r, const Theme &theme, const Widget &widget, const SYSTEMTIME &time, bool vi,
               bool preview = false, const FlipFrame *frame = nullptr, FlipRenderer *flipRenderer = nullptr);
+    ID2D1Factory *factory() const {
+        return g_.factory;
+    }
     ID2D1RenderTarget *target;
 
   private:
